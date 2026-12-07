@@ -75,17 +75,10 @@ export function nextId(deliveries: Delivery[]) {
   return deliveries.reduce((greatest, item) => Math.max(greatest, item.id), 0) + 1
 }
 
-function seedStore(today: Date): Store {
+function seedStore(): Store {
   return {
     pedidos: [],
-    products: [
-      { id: 'coral-base', brand: 'Coral', name: 'Base profunda', size: '3,6 L', physical: 0, provision: 0, minimum: 5, zeroSince: calendarDate(today, -7) },
-      { id: 'iquine-base', brand: 'Iquine', name: 'Base pastel', size: '3,6 L', physical: 0, provision: 0, minimum: 4, zeroSince: calendarDate(today, -3) },
-      { id: 'suvinil-selador', brand: 'Suvinil', name: 'Selador acrílico', size: '18 L', physical: 2, provision: 1, minimum: 6 },
-      { id: 'coral-fosco', brand: 'Coral', name: 'Acrílico fosco branco', size: '18 L', physical: 3, provision: 2, minimum: 5 },
-      { id: 'iquine-esmalte', brand: 'Iquine', name: 'Esmalte branco', size: '900 mL', physical: 4, provision: 3, minimum: 4 },
-      { id: 'suvinil-massa', brand: 'Suvinil', name: 'Massa corrida', size: '25 kg', physical: 12, provision: 10, minimum: 6 },
-    ],
+    products: [],
     deliveries: [
       { id: 1, customer: 'Marina Costa', dav: '1042', address: 'Av. Santos Dumont, 2200', time: '09:30', region: regions[0], notes: 'Entregar na portaria.' },
       { id: 2, customer: 'Ana Martins', dav: '1046', address: 'Rua Barbosa de Freitas, 1100', time: '10:45', region: regions[0], notes: '' },
@@ -108,18 +101,36 @@ function migrate(legacy: LegacyStore): Store {
   }
 }
 
+const retiredExamples = new Set(['coral-base', 'iquine-base', 'suvinil-selador', 'coral-fosco', 'iquine-esmalte', 'suvinil-massa'])
+const demoBalances = [
+  { physical: 0, provision: 0, minimum: 5, zeroAge: 7 },
+  { physical: 2, provision: 1, minimum: 6, zeroAge: 0 },
+  { physical: 4, provision: 3, minimum: 4, zeroAge: 0 },
+  { physical: 12, provision: 10, minimum: 5, zeroAge: 0 },
+  { physical: 8, provision: 6, minimum: 3, zeroAge: 0 },
+  { physical: 0, provision: 0, minimum: 4, zeroAge: 3 },
+]
+
 function withCatalog(store: Store): Store {
-  const known = new Set(store.products.map(({ id }) => id))
-  const references = brands.flatMap((brand) => paintCatalog[brand].map((name): Product => ({
+  const today = new Date()
+  const saved = new Map(store.products.filter(({ id }) => !retiredExamples.has(id)).map((product) => [product.id, product]))
+  const references = brands.flatMap((brand) => paintCatalog[brand].map((name) => ({
     id: `catalogo:${brand}:${name}`,
     brand,
     name,
     size: null,
-    physical: null,
-    provision: null,
-    minimum: null,
   })))
-  return { ...store, products: [...store.products, ...references.filter(({ id }) => !known.has(id))] }
+  references.forEach((reference, index) => {
+    const existing = saved.get(reference.id)
+    if (existing && existing.physical !== null) return
+    const { physical, provision, minimum, zeroAge } = demoBalances[index % demoBalances.length]
+    saved.set(reference.id, {
+      ...reference, ...existing, physical, provision: existing?.provision ?? provision,
+      minimum: existing?.minimum ?? minimum,
+      zeroSince: physical === 0 ? calendarDate(today, -zeroAge) : undefined,
+    })
+  })
+  return { ...store, products: [...saved.values()] }
 }
 
 export function readStore(): Store {
@@ -133,5 +144,5 @@ export function readStore(): Store {
   } catch {
     // The demo can run without browser storage.
   }
-  return withCatalog(seedStore(new Date()))
+  return withCatalog(seedStore())
 }
