@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Boxes, ChevronDown, Layers, PaintBucket, Palette } from 'lucide-react'
 import './tintometria.css'
+import { BuscaCor } from './BuscaCor'
 
 type Receita = { id: string, marca: string, linha: string, cor: string, embalagem: string }
 type Campo = 'marca' | 'linha' | 'cor' | 'embalagem'
@@ -62,6 +63,8 @@ export function Tintometria() {
   return <div className="tinta"><div className="tinta-layout">
     <section className="panel tinta-form"><h2>Consulta de balcão</h2><div className="tinta-campos">
       {listas.map(({campo, label, opcoes, valor}) => {
+        if (campo === 'cor') return <BuscaCor key={campo} cores={opcoes} valor={valor}
+          selecionar={cor => escolher({...escolhas, cor})} />
         const Icone = icones[campo]
         return <label key={campo}>{label}
           <span className="tinta-seletor">

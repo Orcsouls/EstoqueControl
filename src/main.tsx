@@ -1,7 +1,7 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { StrictMode, useEffect, useLayoutEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Plus, Truck, X } from 'lucide-react'
+import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plus, Sun, Truck, X } from 'lucide-react'
 import logo from './assets/sao-paulo-tintas.png'
 import { Tintometria } from './Tintometria'
 import { Stock } from './Stock'
@@ -17,6 +17,22 @@ const tabs = [
 ] as const
 
 function App() {
+  const [noturno, setNoturno] = useState(() => {
+    try {
+      const salvo = localStorage.getItem('estoquecontrol.tema')
+      if (salvo === 'dark' || salvo === 'light') return salvo === 'dark'
+    } catch { /* O tema pode ser usado mesmo sem armazenamento. */ }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches
+  })
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = noturno ? 'dark' : 'light'
+  }, [noturno])
+  function alternarTema() {
+    setNoturno(!noturno)
+    try {
+      localStorage.setItem('estoquecontrol.tema', noturno ? 'light' : 'dark')
+    } catch { /* Mantém a seleção durante esta sessão. */ }
+  }
   const [store, setStore] = useState(readStore)
   const [active, setActive] = useState(() => Math.max(0, tabs.findIndex(item => '#' + item.id === window.location.hash)))
   const [creating, setCreating] = useState(false)
@@ -108,7 +124,12 @@ function App() {
       <div className="workspace">
         <header className="topbar">
           <p>Painel da loja</p>
-          <span className="demo-pill"><FlaskConical size={15} aria-hidden="true" /> Modo demonstração</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="button button-secondary button-small" aria-pressed={noturno} onClick={alternarTema}>
+              {noturno ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />} Modo noturno
+            </button>
+            <span className="demo-pill"><FlaskConical size={15} aria-hidden="true" /> Modo demonstração</span>
+          </div>
         </header>
         <main className="page">
           <div className="page-heading">
