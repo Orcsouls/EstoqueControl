@@ -1,14 +1,17 @@
-export const brands = ['Coral', 'Iquine', 'Suvinil'] as const
+import { brands, paintCatalog } from './paintCatalog'
+import type { PaintBrand } from './paintCatalog'
+
+export { brands } from './paintCatalog'
 export const regions = ['Aldeota e entorno', 'Meireles e entorno', 'Centro'] as const
 
 export type Product = {
   id: string
-  brand: (typeof brands)[number]
+  brand: PaintBrand
   name: string
-  size: string
-  physical: number
+  size: string | null
+  physical: number | null
   provision: number | null
-  minimum: number
+  minimum: number | null
   zeroSince?: string
 }
 
@@ -23,7 +26,7 @@ export type DeliveryDraft = {
 
 export type Delivery = DeliveryDraft & { id: number; legacyDate?: string; legacyStatus?: string }
 export type Store = { products: Product[]; deliveries: Delivery[]; pedidos: import('./pedidos').Pedido[]; ultimoPedidoId?: number }
-export type StockStatus = 'zero' | 'low' | 'minimum' | 'ok'
+export type StockStatus = 'zero' | 'low' | 'minimum' | 'ok' | 'unreported'
 
 const legacyKey = 'sao-paulo-tintas:operacoes:v1'
 export const storeKey = 'sao-paulo-tintas:operacoes:v2'
@@ -52,11 +55,13 @@ export function daysWithoutStock(product: Product, today = new Date()) {
 }
 
 export function deficit(product: Product) {
+  if (product.minimum === null || product.physical === null) return 0
   return Math.max(0, product.minimum - product.physical)
 }
 
 export function stockStatus(product: Product): StockStatus {
   if (product.physical === 0) return 'zero'
+  if (product.physical === null || product.minimum === null) return 'unreported'
   if (deficit(product) > 0) return 'low'
   return product.physical === product.minimum ? 'minimum' : 'ok'
 }
@@ -103,14 +108,30 @@ function migrate(legacy: LegacyStore): Store {
   }
 }
 
+function withCatalog(store: Store): Store {
+  const known = new Set(store.products.map(({ id }) => id))
+  const references = brands.flatMap((brand) => paintCatalog[brand].map((name): Product => ({
+    id: `catalogo:${brand}:${name}`,
+    brand,
+    name,
+    size: null,
+    physical: null,
+    provision: null,
+    minimum: null,
+  })))
+  return { ...store, products: [...store.products, ...references.filter(({ id }) => !known.has(id))] }
+}
+
 export function readStore(): Store {
   try {
     const saved = JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Store | null
-    if (Array.isArray(saved?.products) && Array.isArray(saved.deliveries)) return { ...saved, pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] }
+    if (Array.isArray(saved?.products) && Array.isArray(saved.deliveries)) {
+      return withCatalog({ ...saved, pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] })
+    }
     const legacy = JSON.parse(localStorage.getItem(legacyKey) ?? 'null') as LegacyStore | null
-    if (Array.isArray(legacy?.products) && Array.isArray(legacy.deliveries)) return migrate(legacy)
+    if (Array.isArray(legacy?.products) && Array.isArray(legacy.deliveries)) return withCatalog(migrate(legacy))
   } catch {
     // The demo can run without browser storage.
   }
-  return seedStore(new Date())
+  return withCatalog(seedStore(new Date()))
 }

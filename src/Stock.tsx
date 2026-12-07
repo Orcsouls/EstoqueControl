@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { BellRing, CircleCheck, Clock3, OctagonAlert, Pencil, Tag, TriangleAlert } from 'lucide-react'
+import { BellRing, CircleCheck, Clock3, OctagonAlert, PackageSearch, Pencil, Tag, TriangleAlert } from 'lucide-react'
 import { brands, daysWithoutStock, deficit, stockStatus } from './model'
 import type { Product, StockStatus } from './model'
 import { FormActions, Modal } from './ui'
@@ -10,6 +10,7 @@ const groups = {
   low: { label: 'Abaixo do mínimo com saldo', itemLabel: 'Abaixo do mínimo', icon: TriangleAlert, color: 'bg-amber-50 text-amber-900' },
   minimum: { label: 'No mínimo', itemLabel: 'No mínimo', icon: BellRing, color: 'bg-amber-50 text-amber-900' },
   ok: { label: 'Em dia', itemLabel: 'Em dia', icon: CircleCheck, color: 'bg-emerald-50 text-emerald-800' },
+  unreported: { label: 'Sem dados para alerta', itemLabel: 'Sem dados para alerta', icon: PackageSearch, color: 'bg-slate-100 text-slate-700' },
 } satisfies Record<StockStatus, { label: string; itemLabel: string; icon: typeof BellRing; color: string }>
 
 export function Stock({ products, setMinimum }: { products: Product[]; setMinimum: (id: string, minimum: number) => void }) {
@@ -60,6 +61,7 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
             <option value="low">Abaixo do mínimo</option>
             <option value="minimum">No mínimo</option>
             <option value="ok">Em dia</option>
+            <option value="unreported">Sem dados para alerta</option>
           </select>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Visualização
@@ -85,11 +87,11 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
                   return (
                     <li key={item.id} className="flex items-start justify-between gap-2 p-3 sm:p-4">
                       <div className="min-w-0">
-                        <p className="font-semibold">{item.name} · {item.size}</p>
+                        <p className="font-semibold">{item.name}{item.size && ` · ${item.size}`}</p>
                         {!listByBrand && <p className="text-xs text-slate-600">{item.brand}</p>}
                         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600">
-                          <span>Físico <strong>{item.physical}</strong></span><span>Provisão <strong>{item.provision ?? '—'}</strong></span>
-                          <span>Mínimo <strong>{item.minimum}</strong></span>{missing > 0 && <span>Faltam <strong>{missing} un.</strong></span>}
+                          <span>Físico <strong>{item.physical ?? '—'}</strong></span><span>Provisão <strong>{item.provision ?? '—'}</strong></span>
+                          <span>Mínimo <strong>{item.minimum ?? '—'}</strong></span>{missing > 0 && <span>Faltam <strong>{missing} un.</strong></span>}
                         </p>
                         {status === 'zero' && <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-800"><Clock3 size={14} aria-hidden="true" />{days === null ? 'Data em que zerou indisponível' : `${days} ${days === 1 ? 'dia' : 'dias'} sem estoque`}</p>}
                         {listByBrand && <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold ${statusColor}`}><StatusIcon size={14} className="shrink-0" aria-hidden="true" />{itemLabel}</span>}
@@ -106,8 +108,8 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
       </div>
       {editing && <Modal title="Ajustar estoque mínimo" close={close}>
         <form className="grid gap-4" onSubmit={saveMinimum}>
-          <p className="text-sm text-slate-600">{editing.brand} · {editing.name} · {editing.size}</p>
-          <label className="form-label">Mínimo em unidades<input className="field" name="minimum" type="number" min="0" max="9999" required defaultValue={editing.minimum} /></label>
+          <p className="text-sm text-slate-600">{editing.brand} · {editing.name}{editing.size && ` · ${editing.size}`}</p>
+          <label className="form-label">Mínimo em unidades<input className="field" name="minimum" type="number" min="0" max="9999" required defaultValue={editing.minimum ?? ''} /></label>
           <FormActions close={close} submit="Salvar mínimo" />
         </form>
       </Modal>}

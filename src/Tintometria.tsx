@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Boxes, ChevronDown, Layers, PaintBucket, Palette } from 'lucide-react'
 import './tintometria.css'
 import { BuscaCor } from './BuscaCor'
+import { paintCatalog, tintometryBrands } from './paintCatalog'
 
 import { dinheiro } from './pedidos'
 import type { Mistura, Receita, Resultado, Pedido } from './pedidos'
@@ -45,7 +46,7 @@ export function Tintometria({ pedidos, pedido, edicao, selecionar, novo, salvar,
   pedidos: Pedido[], pedido?: Pedido, edicao?: Mistura, selecionar: (id: number) => void, novo: () => void,
   salvar: (receita: Receita, cotacao: Resultado, preco: number) => void, cancelar: () => void
 }) {
-  const [catalogo, setCatalogo] = useState<Receita[]>([])
+  const [catalogo, setCatalogo] = useState<Receita[] | null>(null)
   const [escolhas, escolher] = useState<Partial<Record<Campo,string>>>(edicao?.receita ?? {})
   const [quantidade, alterar] = useState(String(edicao?.cotacao.quantidade ?? 1))
   const [precoDigitado, ajustarPreco] = useState<{ receita: string, valor: string }>()
@@ -61,9 +62,18 @@ export function Tintometria({ pedidos, pedido, edicao, selecionar, novo, salvar,
     return () => controle.abort()
   }, [tentativa])
 
-  let disponiveis = catalogo
+  const marcaEscolhida = escolhas.marca
+  const marcasComReceita = [...new Set((catalogo ?? []).map((item) => item.marca))]
+  const marcas = [...new Set([...marcasComReceita.slice(0, 1), ...tintometryBrands, ...marcasComReceita])]
+  const marca = marcaEscolhida && marcas.includes(marcaEscolhida) ? marcaEscolhida : marcas[0]
+  const marcaPrincipal = tintometryBrands.find((nome) => nome === marca)
+  let disponiveis = catalogo ?? []
   const listas = campos.map(([campo, label]) => {
-    const opcoes = [...new Set(disponiveis.map(r => r[campo]))]
+    const opcoesReceitas = disponiveis.map(r => r[campo])
+    const opcoes = campo === 'marca' ? marcas : [...new Set([
+      ...opcoesReceitas,
+      ...(campo === 'linha' && marcaPrincipal ? paintCatalog[marcaPrincipal] : []),
+    ])]
     const anterior = escolhas[campo]
     const valor = anterior && opcoes.includes(anterior) ? anterior : opcoes[0] ?? ''
     disponiveis = disponiveis.filter(r => r[campo] === valor)
@@ -95,6 +105,7 @@ export function Tintometria({ pedidos, pedido, edicao, selecionar, novo, salvar,
           <span className="tinta-seletor">
             <Icone className="tinta-icone" size={17} aria-hidden="true" />
             <select className="field" value={valor} disabled={!opcoes.length} onChange={e => escolher({...escolhas, [campo]: e.target.value})}>
+              {!opcoes.length && <option value="">Indisponível</option>}
               {opcoes.map(opcao => <option key={opcao}>{opcao}</option>)}
             </select>
             <ChevronDown className="tinta-seta" size={16} aria-hidden="true" />
@@ -105,7 +116,10 @@ export function Tintometria({ pedidos, pedido, edicao, selecionar, novo, salvar,
     </div></section>
     <article className="panel tinta-receita" aria-live="polite"><h2>Receita da mistura</h2>
       {erro ? <div role="alert">{erro} <button className="button button-secondary" onClick={() => repetir(t => t+1)}>Tentar novamente</button></div>
-        : !valida ? <p>Informe de 1 a 999 latas.</p> : !atual || !receita ? <p>Consultando…</p> : <>
+        : catalogo === null ? <p>Carregando catálogo…</p>
+        : !receita ? <p>Linha cadastrada como referência. Ainda não há fórmula nem preço disponíveis para orçamento.</p>
+        : !valida ? <p>Informe de 1 a 999 latas.</p> : !atual ? <p>Consultando…</p> : <>
+          <p className="mb-3 text-sm">Receita e preços de demonstração.</p>
           <h3>{receita.cor} <small>· {receita.marca} {receita.linha}</small></h3>
           <p>{q} × {receita.embalagem} · Base {atual.base}</p>
           <table><thead><tr><th>Pigmento</th><th>Por base</th><th>No pedido</th></tr></thead>
