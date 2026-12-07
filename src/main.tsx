@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client'
 import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plus, Sun, Truck, X } from 'lucide-react'
 import logo from './assets/sao-paulo-tintas.png'
 import { Tintometria } from './Tintometria'
+import { Orcamento, SeletorPedido } from './Orcamentos'
+import type { Mistura, Pedido, Receita, Resultado } from './pedidos'
+import { ReceiptText } from 'lucide-react'
 import { Stock } from './Stock'
 import { Deliveries } from './Deliveries'
 import { nextId, readStore, storeKey } from './model'
@@ -14,6 +17,7 @@ const tabs = [
   { id: 'estoque', label: 'Estoque', title: 'Acompanhamento de estoque', subtitle: 'Alertas calculados pelo estoque físico.', icon: BellRing },
   { id: 'entregas', label: 'Entregas', title: 'Entregas', subtitle: '', icon: Truck },
   { id: 'tintometria', label: 'Tintometria', title: 'Orçamento tintométrico', subtitle: 'Simulador local com receitas e preços fictícios.', icon: FlaskConical },
+  { id: 'orcamentos', label: 'Orçamentos', title: 'Orçamentos e pedidos', subtitle: '', icon: ReceiptText },
 ] as const
 
 function App() {
@@ -39,6 +43,52 @@ function App() {
   const [message, setMessage] = useState('')
   const [storageAvailable, setStorageAvailable] = useState(true)
   const tab = tabs[active]
+  const [selecionado, selecionarPedido] = useState<number>()
+  const [editando, editarItem] = useState<string>()
+  const pedido = store.pedidos.find(p => p.id === selecionado) ?? store.pedidos.find(p => !p.fechado) ?? store.pedidos[0]
+  const destino = pedido?.fechado ? undefined : pedido
+  const edicao = destino?.itens.find(i => i.id === editando)
+
+  function novoPedido() {
+    const id = store.pedidos.reduce((max, p) => Math.max(max, p.id), store.ultimoPedidoId ?? 0) + 1
+    const novo: Pedido = { id, fechado: false, itens: [], cliente: { nome: '', contato: '', endereco: '', observacoes: '' } }
+    setStore(s => ({ ...s, ultimoPedidoId: id, pedidos: [...s.pedidos, novo] }))
+    selecionarPedido(id)
+    editarItem(undefined)
+    setMessage('Pedido #' + id + ' aberto.')
+  }
+
+  function atualizarPedido(fn: (p: Pedido) => Pedido) {
+    setStore(s => ({ ...s, pedidos: s.pedidos.map(p => p.id === destino?.id && !p.fechado ? fn(p) : p) }))
+  }
+
+  function reabrirPedido() {
+    if (!pedido?.fechado) return
+    selecionarPedido(pedido.id)
+    setStore(s => ({ ...s, pedidos: s.pedidos.map(p => p.id === pedido.id ? {...p, fechado: false} : p) }))
+    setMessage('Pedido #' + pedido.id + ' reaberto para edição.')
+  }
+
+  function excluirPedidoFechado() {
+    if (!pedido?.fechado) return
+    setStore(s => ({ ...s, ultimoPedidoId: Math.max(s.ultimoPedidoId ?? 0, pedido.id),
+      pedidos: s.pedidos.filter(p => p.id !== pedido.id || !p.fechado) }))
+    selecionarPedido(undefined)
+    setMessage('Pedido #' + pedido.id + ' excluído.')
+  }
+
+  function irPara(id: 'orcamentos' | 'tintometria') {
+    setActive(tabs.findIndex(t => t.id === id))
+  }
+
+  function salvarMistura(receita: Receita, cotacao: Resultado, precoUnitario: number) {
+    if (!destino) return
+    const item: Mistura = { id: edicao?.id ?? crypto.randomUUID(), receita, cotacao, precoUnitario }
+    atualizarPedido(p => ({ ...p, itens: edicao ? p.itens.map(i => i.id === edicao.id ? item : i) : [...p.itens, item] }))
+    setMessage(edicao ? 'Mistura atualizada no pedido #' + destino.id + '.' :
+      cotacao.quantidade + (cotacao.quantidade === 1 ? ' lata adicionada' : ' latas adicionadas') + ' ao pedido #' + destino.id + '.')
+    if (edicao) { editarItem(undefined); irPara('orcamentos') }
+  }
 
   useEffect(() => {
     try {
@@ -56,6 +106,7 @@ function App() {
 
   function selectTab(index: number) {
     setActive(index)
+    editarItem(undefined)
     setCreating(false)
   }
 
@@ -142,7 +193,19 @@ function App() {
           <section id="panel-entregas" role="tabpanel" aria-labelledby="tab-entregas" hidden={tab.id !== 'entregas'}>
             <Deliveries deliveries={store.deliveries} create={createDelivery} open={tab.id === 'entregas' && creating} close={() => setCreating(false)} />
           </section>
-          <section id="panel-tintometria" role="tabpanel" aria-labelledby="tab-tintometria" hidden={tab.id !== 'tintometria'}>{tab.id === 'tintometria' && <Tintometria />}</section>
+          <section id="panel-tintometria" role="tabpanel" aria-labelledby="tab-tintometria" hidden={tab.id !== 'tintometria'}>
+            {tab.id === 'tintometria' && <Tintometria key={edicao?.id ?? 'nova'} pedidos={store.pedidos} pedido={destino} edicao={edicao}
+              selecionar={selecionarPedido} novo={novoPedido} salvar={salvarMistura} cancelar={() => { editarItem(undefined); irPara('orcamentos') }} />}
+          </section>
+          <section id="panel-orcamentos" role="tabpanel" aria-labelledby="tab-orcamentos" hidden={tab.id !== 'orcamentos'}>
+            {tab.id === 'orcamentos' && <>
+              <div className="panel p-4"><SeletorPedido pedidos={store.pedidos} pedido={pedido} selecionar={selecionarPedido} novo={novoPedido}/></div>
+              {pedido && <Orcamento key={pedido.id} pedido={pedido} atualizar={atualizarPedido}
+                reabrir={reabrirPedido} excluirPedido={excluirPedidoFechado}
+                adicionar={() => irPara('tintometria')} editar={item => { editarItem(item.id); irPara('tintometria') }}
+                fechar={() => { atualizarPedido(p => ({...p, fechado: true})); setMessage('Pedido #' + pedido.id + ' fechado.') }} />}
+            </>}
+          </section>
         </main>
       </div>
       <div role="status" className={message ? 'toast' : 'sr-only'}>

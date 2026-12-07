@@ -3,16 +3,12 @@ import { Boxes, ChevronDown, Layers, PaintBucket, Palette } from 'lucide-react'
 import './tintometria.css'
 import { BuscaCor } from './BuscaCor'
 
-type Receita = { id: string, marca: string, linha: string, cor: string, embalagem: string }
+import { dinheiro } from './pedidos'
+import type { Mistura, Receita, Resultado, Pedido } from './pedidos'
+import { SeletorPedido } from './Orcamentos'
 type Campo = 'marca' | 'linha' | 'cor' | 'embalagem'
 const campos: [Campo, string][] = [['marca', 'Marca'], ['linha', 'Base / linha'], ['cor', 'Cor'], ['embalagem', 'Tamanho']]
 const icones = { marca: Boxes, linha: Layers, cor: Palette, embalagem: PaintBucket }
-type Resultado = {
-  receita: string, quantidade: number, base: string, baseCentavos: number, basesTotal: number,
-  pigmentosTotal: number, markup: number, unitario: number, total: number, mlTotal: number,
-  pigmentos: { nome: string, mlPorLata: number, mlTotal: number }[]
-}
-const dinheiro = (n: number) => (n / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})
 const ml = (n: number) => n.toLocaleString('pt-BR') + ' ml'
 
 async function ler<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -21,10 +17,31 @@ async function ler<T>(url: string, signal: AbortSignal): Promise<T> {
   return resposta.json()
 }
 
-export function Tintometria() {
+function PrecoVenda({ cotacao, valor, alterarValor, editando, habilitado, salvar }: {
+  cotacao: Resultado, valor: string, alterarValor: (valor: string) => void, editando: boolean, habilitado: boolean, salvar: (preco: number) => void
+}) {
+  const valido = /^\d{1,8}([.,]\d{1,2})?$/.test(valor.trim())
+  const centavos = Math.round(Number(valor.trim().replace(',', '.')) * 100)
+  return <div className="mt-4 grid gap-3">
+    <label className="form-label">Preço de venda por lata (R$)
+      <input className="field" inputMode="decimal" value={valor} aria-invalid={!valido} onChange={e => alterarValor(e.target.value)}/>
+    </label>
+    {valido ? <div className="flex justify-between gap-2">Total no pedido <strong>{dinheiro(centavos * cotacao.quantidade)}</strong></div>
+      : <p role="alert">Informe o preço por lata com até duas casas decimais.</p>}
+    <button className="button button-primary disabled:opacity-50" disabled={!habilitado || !valido} onClick={() => salvar(centavos)}>
+      {editando ? 'Salvar edição' : 'Adicionar ao pedido +'}
+    </button>
+  </div>
+}
+
+export function Tintometria({ pedidos, pedido, edicao, selecionar, novo, salvar, cancelar }: {
+  pedidos: Pedido[], pedido?: Pedido, edicao?: Mistura, selecionar: (id: number) => void, novo: () => void,
+  salvar: (receita: Receita, cotacao: Resultado, preco: number) => void, cancelar: () => void
+}) {
   const [catalogo, setCatalogo] = useState<Receita[]>([])
-  const [escolhas, escolher] = useState<Partial<Record<Campo,string>>>({})
-  const [quantidade, alterar] = useState('1')
+  const [escolhas, escolher] = useState<Partial<Record<Campo,string>>>(edicao?.receita ?? {})
+  const [quantidade, alterar] = useState(String(edicao?.cotacao.quantidade ?? 1))
+  const [precoDigitado, ajustarPreco] = useState<{ receita: string, valor: string }>()
   const [resultado, mostrar] = useState<Resultado | null>(null)
   const [erro, avisar] = useState('')
   const [tentativa, repetir] = useState(0)
@@ -61,7 +78,8 @@ export function Tintometria() {
   }, [id, q, valida, tentativa])
   const atual = resultado && resultado.receita === id && resultado.quantidade === q && valida ? resultado : null
   return <div className="tinta"><div className="tinta-layout">
-    <section className="panel tinta-form"><h2>Consulta de balcão</h2><div className="tinta-campos">
+    <section className="panel tinta-form"><h2>{edicao ? 'Editar mistura · Pedido #' + pedido?.id : 'Consulta de balcão'}</h2>
+      {edicao && <button className="button button-secondary mb-3" onClick={cancelar}>Cancelar edição</button>}<div className="tinta-campos">
       {listas.map(({campo, label, opcoes, valor}) => {
         if (campo === 'cor') return <BuscaCor key={campo} cores={opcoes} valor={valor}
           selecionar={cor => escolher({...escolhas, cor})} />
@@ -90,6 +108,13 @@ export function Tintometria() {
           <div><dt>Custo dos pigmentos</dt><dd>{dinheiro(atual.pigmentosTotal)}</dd></div>
           <div><dt>Preço por lata com acréscimo de {atual.markup}%</dt><dd>{dinheiro(atual.unitario)}</dd></div></dl>
           <footer>Total do orçamento <strong>{dinheiro(atual.total)}</strong></footer>
+          <div className="mt-5 border-t border-line pt-4">
+            {!edicao && <SeletorPedido pedidos={pedidos.filter(p => !p.fechado)} pedido={pedido} selecionar={selecionar} novo={novo}/>}
+            <PrecoVenda cotacao={atual} alterarValor={valor => ajustarPreco({receita: receita.id, valor})}
+              valor={precoDigitado?.receita === receita.id ? precoDigitado.valor :
+                ((edicao?.receita.id === receita.id ? edicao.precoUnitario : atual.unitario) / 100).toFixed(2).replace('.', ',')}
+              habilitado={!!pedido && !pedido.fechado} editando={!!edicao} salvar={preco => salvar(receita, atual, preco)} />
+          </div>
         </>}
     </article></div></div>
 }

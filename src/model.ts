@@ -22,7 +22,7 @@ export type DeliveryDraft = {
 }
 
 export type Delivery = DeliveryDraft & { id: number; legacyDate?: string; legacyStatus?: string }
-export type Store = { products: Product[]; deliveries: Delivery[] }
+export type Store = { products: Product[]; deliveries: Delivery[]; pedidos: import('./pedidos').Pedido[]; ultimoPedidoId?: number }
 export type StockStatus = 'zero' | 'low' | 'minimum' | 'ok'
 
 const legacyKey = 'sao-paulo-tintas:operacoes:v1'
@@ -72,6 +72,7 @@ export function nextId(deliveries: Delivery[]) {
 
 function seedStore(today: Date): Store {
   return {
+    pedidos: [],
     products: [
       { id: 'coral-base', brand: 'Coral', name: 'Base profunda', size: '3,6 L', physical: 0, provision: 0, minimum: 5, zeroSince: calendarDate(today, -7) },
       { id: 'iquine-base', brand: 'Iquine', name: 'Base pastel', size: '3,6 L', physical: 0, provision: 0, minimum: 4, zeroSince: calendarDate(today, -3) },
@@ -91,6 +92,7 @@ function seedStore(today: Date): Store {
 function migrate(legacy: LegacyStore): Store {
   const regionNames: Record<string, string> = { Aldeota: regions[0], Meireles: regions[1] }
   return {
+    pedidos: [],
     products: legacy.products.map(({ stock, ...product }) => ({ ...product, physical: stock, provision: null })),
     deliveries: legacy.deliveries.map(({ id, order, address, neighborhood, city, window, date, status }) => ({
       id, customer: olderCustomers[order] ?? 'Cliente não informado', dav: order,
@@ -104,7 +106,7 @@ function migrate(legacy: LegacyStore): Store {
 export function readStore(): Store {
   try {
     const saved = JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Store | null
-    if (Array.isArray(saved?.products) && Array.isArray(saved.deliveries)) return saved
+    if (Array.isArray(saved?.products) && Array.isArray(saved.deliveries)) return { ...saved, pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] }
     const legacy = JSON.parse(localStorage.getItem(legacyKey) ?? 'null') as LegacyStore | null
     if (Array.isArray(legacy?.products) && Array.isArray(legacy.deliveries)) return migrate(legacy)
   } catch {
