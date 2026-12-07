@@ -1,9 +1,16 @@
 import type { GeoJSONSourceSpecification } from 'mapbox-gl'
 import type { Coordinates } from './model'
 
-export type ReachableArea = Extract<GeoJSONSourceSpecification['data'], { type: 'FeatureCollection' }>
+export type RouteFeatures = Extract<GeoJSONSourceSpecification['data'], { type: 'FeatureCollection' }>
 export type PinnedStop = { id: number; coordinates: Coordinates }
 export type TravelEstimate = { id: number; seconds: number | null; meters: number | null }
+export type RouteLeg = { id: number; seconds: number; meters: number }
+export type DeliveryRoute = {
+  lines: Coordinates[][]
+  legs: RouteLeg[]
+  seconds: number
+  meters: number
+}
 
 const api = 'https://api.mapbox.com'
 // Mapbox's road-network profile serves as the estimate for both delivery vehicles.
@@ -22,12 +29,38 @@ async function request<T>(path: string, query: Record<string, string>, token: st
   return response.json() as Promise<T>
 }
 
-export async function fetchReachableArea(origin: Coordinates, minutes: number, token: string, signal: AbortSignal) {
-  const area = await request<ReachableArea>(`/isochrone/v1/${profile}/${origin.join(',')}`, {
-    contours_minutes: String(minutes), polygons: 'true',
-  }, token, signal)
-  if (area.type !== 'FeatureCollection' || !area.features.length) throw new Error('O Mapbox não retornou uma área de alcance.')
-  return area
+type DirectionsResponse = {
+  code: string
+  routes?: {
+    geometry: { type: 'LineString'; coordinates: Coordinates[] }
+    distance: number
+    duration: number
+    legs: { distance: number; duration: number }[]
+  }[]
+}
+
+export async function fetchDeliveryRoute(origin: Coordinates, stops: PinnedStop[], token: string, signal: AbortSignal) {
+  const route: DeliveryRoute = { lines: [], legs: [], seconds: 0, meters: 0 }
+  let previousStop = origin
+  for (let index = 0; index < stops.length; index += maxStopsPerRequest) {
+    const batch = stops.slice(index, index + maxStopsPerRequest)
+    const path = [previousStop, ...batch.map(({ coordinates }) => coordinates)].map((point) => point.join(',')).join(';')
+    const result = await request<DirectionsResponse>(`/directions/v5/${profile}/${path}`, {
+      geometries: 'geojson', overview: 'full', steps: 'false',
+    }, token, signal)
+    const part = result.routes?.[0]
+    if (result.code !== 'Ok' || part?.geometry?.type !== 'LineString' || part.legs?.length !== batch.length) {
+      throw new Error('O Mapbox não encontrou um percurso para todas as paradas dessa rota.')
+    }
+    route.lines.push(part.geometry.coordinates)
+    route.legs.push(...part.legs.map(({ duration, distance }, position) => ({
+      id: batch[position].id, seconds: duration, meters: distance,
+    })))
+    route.seconds += part.duration
+    route.meters += part.distance
+    previousStop = batch[batch.length - 1].coordinates
+  }
+  return route
 }
 
 type MatrixResponse = {

@@ -8,6 +8,12 @@ export const deliveryVehicles = ['Strada', 'Moto'] as const
 export type DeliveryStatus = (typeof deliveryStatuses)[number]
 export type DeliveryVehicle = (typeof deliveryVehicles)[number]
 export type Coordinates = [longitude: number, latitude: number]
+export const deliveryBase = {
+  name: 'São Paulo Tintas Home Center',
+  address: 'Rua Noé Viana, 839 · Dom Bosco, Cascavel - CE · CEP 62850-000',
+  // CNEFE 2022, estabelecimento São Paulo Tintas na Rua Noé Viana (endereço IBGE 221386204).
+  coordinates: [-38.245701, -4.131097] as Coordinates,
+}
 export const deliveryCenters: Record<(typeof regions)[number], Coordinates> = {
   'Cascavel - CE': [-38.23583, -4.13083],
   'Pindoretama - CE': [-38.305, -4.02694],

@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Clock3, KeyRound, LocateFixed, MapPin, Route, Truck } from 'lucide-react'
+import { KeyRound, MapPin, Route, Store, Truck } from 'lucide-react'
 import mapboxgl from 'mapbox-gl'
 import type { GeoJSONSource } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
-import { deliveryCenters, deliveryVehicles, regions } from './model'
-import type { Coordinates, Delivery } from './model'
+import { deliveryBase, deliveryCenters, deliveryVehicles, regions } from './model'
+import type { Coordinates, Delivery, DeliveryVehicle } from './model'
 import type { UpdateDelivery } from './Deliveries'
-import { fetchReachableArea, fetchTravelEstimates } from './mapboxRouting'
-import type { ReachableArea, TravelEstimate } from './mapboxRouting'
+import { fetchDeliveryRoute, fetchTravelEstimates } from './mapboxRouting'
+import type { DeliveryRoute, RouteFeatures, TravelEstimate } from './mapboxRouting'
 import { SelectField } from './ui'
 
 const tokenStorage = 'estoquecontrol.mapbox.public-token'
 const publicToken = /^pk\.[\w.-]+$/
-const blankArea: ReachableArea = { type: 'FeatureCollection', features: [] }
+const blankRoutes: RouteFeatures = { type: 'FeatureCollection', features: [] }
+const routeColors = { Strada: '#4338ca', Moto: '#047867' } satisfies Record<DeliveryVehicle, string>
 const km = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
 
 function readToken() {
@@ -27,22 +28,25 @@ function readToken() {
 
 type Analysis = {
   key: string
-  area: ReachableArea | null
-  travel: TravelEstimate[]
-  errors: string[]
+  results: { vehicle: DeliveryVehicle; route?: DeliveryRoute; direct?: TravelEstimate[]; error?: string }[]
 }
 
-function settledError(name: string, reason: unknown) {
-  return `${name} · ${reason instanceof Error ? reason.message : 'Consulta indisponível.'}`
+function arrivalLabel(departure: string, seconds: number) {
+  const duration = Math.ceil(seconds / 60)
+  if (!departure) return `${duration} min após a saída`
+  const [hours, minutes] = departure.split(':').map(Number)
+  const total = hours * 60 + minutes + duration
+  const time = `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  const days = Math.floor(total / 1440)
+  return days ? `Chegada ${time} (+${days} d)` : `Chegada ${time}`
 }
 
 export default function DeliveryMap({ deliveries, update }: { deliveries: Delivery[]; update: UpdateDelivery }) {
   const [token, setToken] = useState(readToken)
   const [configuring, setConfiguring] = useState(!token)
   const [tokenError, setTokenError] = useState('')
-  const [city, setCity] = useState<(typeof regions)[number]>(regions[0])
   const [vehicle, setVehicle] = useState('all')
-  const [minutes, setMinutes] = useState(30)
+  const [departure, setDeparture] = useState('')
   const [pinId, setPinId] = useState<number>()
   const [notice, setNotice] = useState('')
   const [analysis, setAnalysis] = useState<Analysis>()
@@ -50,10 +54,23 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
   const controller = useRef<AbortController | null>(null)
   const visible = useMemo(() => deliveries.filter((item) => vehicle === 'all' || item.vehicle === vehicle), [deliveries, vehicle])
   const activeStops = visible.filter((item) => item.status === 'Separado' || item.status === 'Em Rota')
-  const pinnedStops = activeStops.flatMap(({ id, coordinates }) => coordinates ? [{ id, coordinates }] : [])
-  const origin = deliveryCenters[city]
-  const key = JSON.stringify([city, vehicle, minutes, pinnedStops])
+  const plans = deliveryVehicles
+    .filter((name) => vehicle === 'all' || vehicle === name)
+    .map((name) => {
+      const stops = activeStops.filter((item) => item.vehicle === name)
+      return { vehicle: name, stops, pinned: stops.flatMap(({ id, coordinates }) => coordinates ? [{ id, coordinates }] : []) }
+    })
+  const hasRouteStops = plans.some(({ pinned }) => pinned.length > 0)
+  const key = JSON.stringify(plans.map(({ vehicle: name, pinned }) => [name, pinned]))
   const result = analysis?.key === key ? analysis : undefined
+  const routes = useMemo<RouteFeatures>(() => result ? {
+    type: 'FeatureCollection',
+    features: result.results.flatMap(({ vehicle: name, route }) => (route?.lines ?? []).map((coordinates) => ({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates },
+      properties: { color: routeColors[name] },
+    }))),
+  } : blankRoutes, [result])
   const assigning = visible.find(({ id }) => id === pinId)
 
   useEffect(() => () => { controller.current?.abort() }, [])
@@ -84,26 +101,30 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
   }
 
   async function calculate() {
-    if (!token) return
+    if (!token || !hasRouteStops) return
     controller.current?.abort()
     const request = new AbortController()
     controller.current = request
     setPending(key)
     setAnalysis(undefined)
-    const [area, travel] = await Promise.allSettled([
-      fetchReachableArea(origin, minutes, token, request.signal),
-      fetchTravelEstimates(origin, pinnedStops, token, request.signal),
-    ])
+    const results = await Promise.all(plans.map(async ({ vehicle: name, pinned }) => {
+      if (!pinned.length) return { vehicle: name }
+      try {
+        const route = await fetchDeliveryRoute(deliveryBase.coordinates, pinned, token, request.signal)
+        return { vehicle: name, route }
+      } catch (reason) {
+        const error = reason instanceof Error ? reason.message : 'Não foi possível calcular a rota.'
+        if (request.signal.aborted) return { vehicle: name }
+        try {
+          const direct = await fetchTravelEstimates(deliveryBase.coordinates, pinned, token, request.signal)
+          return { vehicle: name, direct, error }
+        } catch {
+          return { vehicle: name, error }
+        }
+      }
+    }))
     if (request.signal.aborted) return
-    setAnalysis({
-      key,
-      area: area.status === 'fulfilled' ? area.value : null,
-      travel: travel.status === 'fulfilled' ? travel.value : [],
-      errors: [
-        ...(area.status === 'rejected' ? [settledError('Área de alcance', area.reason)] : []),
-        ...(travel.status === 'rejected' ? [settledError('Tempos e distâncias', travel.reason)] : []),
-      ],
-    })
+    setAnalysis({ key, results })
     setPending('')
   }
 
@@ -121,7 +142,8 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">Cascavel, Pindoretama e Beberibe</h2>
-            <p className="mt-1 text-sm text-slate-600">Área de alcance, tempos e distâncias a partir da sede escolhida.</p>
+            <p className="mt-1 flex items-center gap-2 text-sm font-semibold"><Store size={16} aria-hidden="true" /> Saída · {deliveryBase.name}</p>
+            <p className="mt-1 text-sm text-slate-600">{deliveryBase.address}</p>
           </div>
           {!configuring && <button className="button button-secondary" type="button" onClick={() => setConfiguring(true)}><KeyRound size={16} aria-hidden="true" /> Trocar token</button>}
         </div>
@@ -136,38 +158,26 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
             <p className="w-full text-sm text-slate-600">Use o token público da sua <a className="font-semibold text-brand-800 underline" target="_blank" rel="noreferrer" href="https://account.mapbox.com/access-tokens/">conta Mapbox</a>. Ele fica salvo neste navegador.</p>
           </form>
         )}
-        {token && (
-          <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
-            <label className="form-label flex-1 sm:flex-none">Saída de referência
-              <SelectField icon={LocateFixed} value={city} onChange={(event) => {
-                const selected = regions.find((region) => region === event.target.value)
-                if (selected) { cancelAnalysis(); setCity(selected) }
-              }}>{regions.map((region) => <option key={region}>{region}</option>)}</SelectField>
-            </label>
+        <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
             <label className="form-label min-w-36 flex-1 sm:flex-none">Veículo
               <SelectField icon={Truck} value={vehicle} onChange={(event) => { cancelAnalysis(); setVehicle(event.target.value); setPinId(undefined) }}>
                 <option value="all">Todos</option>
                 {deliveryVehicles.map((item) => <option key={item}>{item}</option>)}
               </SelectField>
             </label>
-            <label className="form-label min-w-36 flex-1 sm:flex-none">Tempo de alcance
-              <SelectField icon={Clock3} value={minutes} onChange={(event) => { cancelAnalysis(); setMinutes(Number(event.target.value)) }}>
-                {[15, 30, 45, 60].map((value) => <option key={value} value={value}>{value} min</option>)}
-              </SelectField>
+            <label className="form-label min-w-36 flex-1 sm:flex-none">Horário de saída (opcional)
+              <input className="field min-h-[46px]" type="time" value={departure} onChange={(event) => setDeparture(event.target.value)} />
             </label>
-            <button type="button" className="button button-primary disabled:opacity-50" disabled={pending === key} onClick={calculate}>
-              <Route size={16} aria-hidden="true" /> {pending === key ? 'Calculando…' : 'Calcular alcance e trajetos'}
+            <button type="button" className="button button-primary disabled:opacity-50" disabled={!token || !hasRouteStops || pending === key} onClick={calculate}>
+              <Route size={16} aria-hidden="true" /> {pending === key ? 'Calculando…' : 'Gerar rotas'}
             </button>
-          </div>
-        )}
+        </div>
       </section>
 
-      {token && <>
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-          <section className="panel min-w-0 overflow-hidden" aria-label="Mapa das três cidades">
-            <MapCanvas key={token} token={token} city={city} deliveries={visible} area={result?.area ?? blankArea} onPick={assigning ? placePin : undefined} />
+      <div className={token ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]' : 'grid gap-4'}>
+        {token && <section className="panel min-w-0 overflow-hidden" aria-label="Mapa das três cidades">
+            <MapCanvas key={token} token={token} deliveries={visible} routes={routes} onPick={assigning ? placePin : undefined} />
             <div className="grid gap-3 border-t border-line p-4">
-              {result?.area && <p className="flex items-center gap-2 text-sm"><span className="size-3 rounded bg-indigo-500" aria-hidden="true" /> Alcance estimado em {minutes} min saindo de {city}.</p>}
               <label className="form-label">
                 Definir ponto de uma entrega
                 <SelectField icon={MapPin} value={pinId ?? ''} onChange={(event) => {
@@ -181,39 +191,61 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
               {assigning && <p className="text-sm font-semibold text-brand-800">Clique no mapa para salvar o ponto do DAV {assigning.dav}.</p>}
               {notice && <p className="text-sm font-semibold text-brand-800" role="status">{notice}</p>}
             </div>
-          </section>
-          <section className="panel min-w-0 overflow-hidden" aria-labelledby="map-travel-title">
+        </section>}
+        <section className="panel min-w-0 overflow-hidden" aria-labelledby="map-travel-title">
             <header className="group-header bg-brand-50 text-brand-800">
-              <h2 id="map-travel-title"><Route size={17} aria-hidden="true" /> Tempo e distância por entrega</h2>
+              <h2 id="map-travel-title"><Route size={17} aria-hidden="true" /> Rotas por veículo</h2>
             </header>
             <div className="grid gap-2 p-4 text-sm">
-              <p className="text-slate-600">O cálculo inclui entregas separadas ou em rota com ponto no mapa. Strada e Moto usam a mesma estimativa viária do Mapbox.</p>
-              {activeStops.length > pinnedStops.length && <p>{activeStops.length - pinnedStops.length} entrega(s) em aberto precisam de um ponto no mapa.</p>}
-              {!pinnedStops.length && <p>Nenhuma entrega em aberto com ponto para o veículo selecionado.</p>}
+              <p className="text-slate-600">Paradas na ordem da agenda. Os tempos estimam o deslocamento, sem incluir espera ou descarga. Strada e Moto usam o perfil viário do Mapbox.</p>
+              {!token && <p>Ative o mapa para calcular o trajeto e os tempos.</p>}
+              {activeStops.some((item) => !item.vehicle) && <p>Defina na agenda o veículo das entregas ainda sem atribuição.</p>}
               {pending === key && <p role="status">Consultando o Mapbox…</p>}
-              {result?.errors.map((error) => <p className="form-error" key={error} role="alert">{error}</p>)}
             </div>
-            {!!result?.travel.length && (
-              <ul className="divide-y divide-line border-t border-line">
-                {result.travel.map((estimate) => {
-                  const item = deliveries.find(({ id }) => id === estimate.id)
-                  if (!item) return null
-                  return <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 text-sm">
-                    <div><strong>DAV {item.dav}</strong><p className="text-slate-600">{item.region} · {item.vehicle ?? 'Veículo a definir'}</p></div>
-                    <strong className="tabular-nums">{estimate.seconds === null || estimate.meters === null ? 'Sem trajeto viário' : `${Math.ceil(estimate.seconds / 60)} min · ${km.format(estimate.meters / 1000)} km`}</strong>
-                  </li>
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
-      </>}
+            {plans.map(({ vehicle: name, stops }) => {
+              const calculated = result?.results.find((item) => item.vehicle === name)
+              const route = calculated?.route
+              const arrivalTimes = new Map<number, number>()
+              let stopNumber = 0
+              let elapsed = 0
+              for (const leg of route?.legs ?? []) {
+                elapsed += leg.seconds
+                arrivalTimes.set(leg.id, elapsed)
+              }
+              return <div className="border-t border-line px-4 py-3 text-sm" key={name}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 font-bold"><span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: routeColors[name] }} />{name}</h3>
+                  {route && <strong className="tabular-nums">{Math.ceil(route.seconds / 60)} min · {km.format(route.meters / 1000)} km</strong>}
+                </div>
+                {calculated?.error && <p className="form-error mt-2" role="alert">{calculated.error}{calculated.direct && ' Os tempos disponíveis abaixo são diretos da sede.'}</p>}
+                {!stops.length ? <p className="mt-2 text-slate-600">Nenhuma entrega em aberto.</p> : (
+                  <ol className="mt-2 divide-y divide-line">
+                    {stops.map((item) => {
+                      const arrival = arrivalTimes.get(item.id)
+                      const direct = calculated?.direct?.find((estimate) => estimate.id === item.id)
+                      const position = item.coordinates ? `${++stopNumber}. ` : ''
+                      return <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+                        <div className="min-w-0 wrap-anywhere"><strong>{position}{item.customer} · DAV {item.dav}</strong>
+                          <p className="text-slate-600">{item.region}{item.time && ` · Combinado às ${item.time}`}</p>
+                          <p className="text-slate-600">{item.address}</p>
+                        </div>
+                        {!item.coordinates ? <span className="text-slate-600">Sem ponto no mapa</span>
+                          : arrival !== undefined ? <strong className="tabular-nums">{arrivalLabel(departure, arrival)}</strong>
+                          : direct && <span className="tabular-nums">{direct.seconds === null ? 'Sem trajeto viário' : `${Math.ceil(direct.seconds / 60)} min direto da sede`}</span>}
+                      </li>
+                    })}
+                  </ol>
+                )}
+              </div>
+            })}
+        </section>
+      </div>
     </div>
   )
 }
 
-function MapCanvas({ token, city, deliveries, area, onPick }: {
-  token: string; city: (typeof regions)[number]; deliveries: Delivery[]; area: ReachableArea; onPick?: (point: Coordinates) => void
+function MapCanvas({ token, deliveries, routes, onPick }: {
+  token: string; deliveries: Delivery[]; routes: RouteFeatures; onPick?: (point: Coordinates) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
   const pick = useRef(onPick)
@@ -229,7 +261,7 @@ function MapCanvas({ token, city, deliveries, area, onPick }: {
       setError('Este navegador precisa de WebGL 2 para abrir o mapa.')
       return
     }
-    const bounds = new mapboxgl.LngLatBounds()
+    const bounds = new mapboxgl.LngLatBounds().extend(deliveryBase.coordinates)
     regions.forEach((region) => bounds.extend(deliveryCenters[region]))
     let instance: mapboxgl.Map
     try {
@@ -252,9 +284,15 @@ function MapCanvas({ token, city, deliveries, area, onPick }: {
     })
     instance.once('load', () => {
       setError('')
-      instance.addSource('delivery-reach', { type: 'geojson', data: blankArea })
-      instance.addLayer({ id: 'delivery-reach-fill', type: 'fill', source: 'delivery-reach', paint: { 'fill-color': '#4f46e5', 'fill-opacity': 0.2 } })
-      instance.addLayer({ id: 'delivery-reach-outline', type: 'line', source: 'delivery-reach', paint: { 'line-color': '#3730a3', 'line-width': 2 } })
+      instance.addSource('delivery-routes', { type: 'geojson', data: blankRoutes })
+      instance.addLayer({ id: 'delivery-route-outline', type: 'line', source: 'delivery-routes',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 8 },
+      })
+      instance.addLayer({ id: 'delivery-route-line', type: 'line', source: 'delivery-routes',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 5 },
+      })
       setMap(instance)
     })
     instance.on('click', ({ lngLat }) => pick.current?.([Number(lngLat.lng.toFixed(6)), Number(lngLat.lat.toFixed(6))]))
@@ -263,8 +301,16 @@ function MapCanvas({ token, city, deliveries, area, onPick }: {
 
   useEffect(() => {
     if (!map) return
-    (map.getSource('delivery-reach') as GeoJSONSource).setData(area)
-  }, [map, area])
+    (map.getSource('delivery-routes') as GeoJSONSource).setData(routes)
+    if (routes.features.length) {
+      const bounds = new mapboxgl.LngLatBounds().extend(deliveryBase.coordinates)
+      for (const { geometry } of routes.features) {
+        if (geometry.type !== 'LineString') continue
+        for (const [longitude, latitude] of geometry.coordinates) bounds.extend([longitude, latitude])
+      }
+      map.fitBounds(bounds, { padding: 52, maxZoom: 16 })
+    }
+  }, [map, routes])
 
   useEffect(() => {
     if (!map) return
@@ -272,9 +318,14 @@ function MapCanvas({ token, city, deliveries, area, onPick }: {
       const element = document.createElement('span')
       element.className = 'delivery-map-city'
       element.textContent = region.split(' - ')[0]
-      if (city === region) element.dataset.origin = 'true'
       return new mapboxgl.Marker({ element, anchor: 'bottom' }).setLngLat(deliveryCenters[region]).addTo(map)
     })
+    const baseMarker = document.createElement('span')
+    baseMarker.className = 'delivery-map-city'
+    baseMarker.dataset.origin = 'true'
+    baseMarker.textContent = 'Sede · São Paulo Tintas'
+    baseMarker.setAttribute('aria-label', `${deliveryBase.name} · ${deliveryBase.address}`)
+    markers.push(new mapboxgl.Marker({ element: baseMarker, anchor: 'bottom' }).setLngLat(deliveryBase.coordinates).addTo(map))
     for (const delivery of deliveries) {
       if (!delivery.coordinates) continue
       const button = document.createElement('button')
@@ -296,14 +347,14 @@ function MapCanvas({ token, city, deliveries, area, onPick }: {
       markers.push(new mapboxgl.Marker({ element: button }).setLngLat(delivery.coordinates).setPopup(popup).addTo(map))
     }
     return () => { markers.forEach((marker) => marker.remove()) }
-  }, [map, city, deliveries])
+  }, [map, deliveries])
 
   return (
     <div className="relative">
       <div ref={container} className={`delivery-map-canvas ${onPick ? 'delivery-map-picking' : ''}`} aria-label="Mapa Mapbox de Cascavel, Pindoretama e Beberibe" />
       {error && <p className="form-error absolute top-3 right-13 left-3 z-1" role="alert">{error}</p>}
       {!map && !error && <p className="absolute top-3 left-3 text-sm text-slate-600" role="status">Carregando o mapa…</p>}
-      {map && <span className="delivery-map-legend"><LocateFixed size={14} aria-hidden="true" /> Saída · S Strada · M Moto</span>}
+      {map && <span className="delivery-map-legend"><Store size={14} aria-hidden="true" /> Sede · S Strada · M Moto</span>}
     </div>
   )
 }
