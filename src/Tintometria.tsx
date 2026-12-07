@@ -12,6 +12,13 @@ const icones = { marca: Boxes, linha: Layers, cor: Palette, embalagem: PaintBuck
 const ml = (n: number) => n.toLocaleString('pt-BR') + ' ml'
 
 async function ler<T>(url: string, signal: AbortSignal): Promise<T> {
+  if (import.meta.env.MODE === 'pages') {
+    const { consultar } = await import('../simulador-tintometrico/consulta')
+    signal.throwIfAborted()
+    const { status, dados } = consultar(new URL('/api/tintometria/' + url, window.location.origin))
+    if (status !== 200) throw Error('Falha ao consultar o simulador.')
+    return dados as T
+  }
   const resposta = await fetch('/api/tintometria/' + url, { signal })
   if (!resposta.ok) throw Error('Falha ao consultar o simulador.')
   return resposta.json()
