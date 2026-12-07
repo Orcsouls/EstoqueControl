@@ -2,7 +2,17 @@ import { brands, paintCatalog } from './paintCatalog'
 import type { PaintBrand } from './paintCatalog'
 
 export { brands } from './paintCatalog'
-export const regions = ['Aldeota e entorno', 'Meireles e entorno', 'Centro'] as const
+export const regions = ['Cascavel - CE', 'Pindoretama - CE', 'Beberibe - CE'] as const
+export const deliveryStatuses = ['Separado', 'Em Rota', 'Entregue', 'Para Remarcar'] as const
+export const deliveryVehicles = ['Strada', 'Moto'] as const
+export type DeliveryStatus = (typeof deliveryStatuses)[number]
+export type DeliveryVehicle = (typeof deliveryVehicles)[number]
+export type Coordinates = [longitude: number, latitude: number]
+export const deliveryCenters: Record<(typeof regions)[number], Coordinates> = {
+  'Cascavel - CE': [-38.23583, -4.13083],
+  'Pindoretama - CE': [-38.305, -4.02694],
+  'Beberibe - CE': [-38.13083, -4.18],
+}
 
 export type Product = {
   id: string
@@ -22,10 +32,19 @@ export type DeliveryDraft = {
   time: string
   region: string
   notes: string
+  status: DeliveryStatus
+  vehicle: DeliveryVehicle | null
+  coordinates?: Coordinates
 }
 
 export type Delivery = DeliveryDraft & { id: number; legacyDate?: string; legacyStatus?: string }
-export type Store = { products: Product[]; deliveries: Delivery[]; pedidos: import('./pedidos').Pedido[]; ultimoPedidoId?: number }
+export type Store = {
+  products: Product[]
+  deliveries: Delivery[]
+  pedidos: import('./pedidos').Pedido[]
+  ultimoPedidoId?: number
+  deliverySamplesVersion?: 1
+}
 export type StockStatus = 'zero' | 'low' | 'minimum' | 'ok' | 'unreported'
 
 const legacyKey = 'sao-paulo-tintas:operacoes:v1'
@@ -79,26 +98,48 @@ function seedStore(): Store {
   return {
     pedidos: [],
     products: [],
-    deliveries: [
-      { id: 1, customer: 'Marina Costa', dav: '1042', address: 'Av. Santos Dumont, 2200', time: '09:30', region: regions[0], notes: 'Entregar na portaria.' },
-      { id: 2, customer: 'Ana Martins', dav: '1046', address: 'Rua Barbosa de Freitas, 1100', time: '10:45', region: regions[0], notes: '' },
-      { id: 3, customer: 'Pedro Lima', dav: '1078', address: 'Rua Canuto de Aguiar, 800', time: '14:00', region: regions[1], notes: 'Ligar antes de chegar.' },
-    ],
+    deliveries: [],
   }
 }
 
+function migratedStatus(status?: string): DeliveryStatus {
+  if (status === 'Saiu para entrega' || status === 'Em Rota') return 'Em Rota'
+  if (status === 'Entregue') return 'Entregue'
+  if (status === 'Reagendar' || status === 'Para Remarcar') return 'Para Remarcar'
+  return 'Separado'
+}
+
 function migrate(legacy: LegacyStore): Store {
-  const regionNames: Record<string, string> = { Aldeota: regions[0], Meireles: regions[1] }
   return {
     pedidos: [],
     products: legacy.products.map(({ stock, ...product }) => ({ ...product, physical: stock, provision: null })),
     deliveries: legacy.deliveries.map(({ id, order, address, neighborhood, city, window, date, status }) => ({
       id, customer: olderCustomers[order] ?? 'Cliente não informado', dav: order,
       address: [address, neighborhood, city].filter(Boolean).join(', '),
-      time: window, region: city === 'Fortaleza, CE' ? (regionNames[neighborhood] ?? neighborhood) : `${neighborhood}, ${city}`,
-      notes: '', legacyDate: date, legacyStatus: status,
+      time: window, region: [neighborhood, city].filter(Boolean).join(', '),
+      notes: '', legacyDate: date, legacyStatus: status, status: migratedStatus(status), vehicle: null,
     })),
   }
+}
+
+function withDeliverySamples(store: Store): Store {
+  if (store.deliverySamplesVersion === 1) return store
+
+  const previous = store.deliveries.flatMap((item) => {
+    const place = `${item.region} ${item.address}`
+    const supportedRegion = regions.find((region) => place.toLocaleLowerCase('pt-BR').includes(region.split(' - ')[0].toLocaleLowerCase('pt-BR')))
+    if (!supportedRegion && (/\bfortaleza\b/i.test(place) || /\b(?:aldeota|meireles)\b/i.test(item.region))) return []
+    return [{ ...item, region: supportedRegion ?? item.region, status: migratedStatus(item.status ?? item.legacyStatus), vehicle: item.vehicle ?? null }]
+  })
+  const samples: DeliveryDraft[] = [
+    { customer: 'Cliente teste 01', dav: 'DEMO-201', region: regions[0], address: 'Centro de Cascavel · ponto de teste', time: '08:30', notes: '', vehicle: 'Strada', status: 'Separado', coordinates: [-38.2381, -4.1303] },
+    { customer: 'Cliente teste 02', dav: 'DEMO-202', region: regions[0], address: 'Centro de Cascavel · ponto de teste', time: '10:00', notes: '', vehicle: 'Moto', status: 'Em Rota', coordinates: [-38.2319, -4.1335] },
+    { customer: 'Cliente teste 03', dav: 'DEMO-203', region: regions[2], address: 'Centro de Beberibe · ponto de teste', time: '11:30', notes: '', vehicle: 'Strada', status: 'Em Rota', coordinates: [-38.1282, -4.1792] },
+    { customer: 'Cliente teste 04', dav: 'DEMO-204', region: regions[2], address: 'Centro de Beberibe · ponto de teste', time: '13:30', notes: '', vehicle: 'Moto', status: 'Entregue', coordinates: [-38.1349, -4.1822] },
+    { customer: 'Cliente teste 05', dav: 'DEMO-205', region: regions[2], address: 'Centro de Beberibe · ponto de teste', time: '15:00', notes: '', vehicle: 'Strada', status: 'Para Remarcar', coordinates: [-38.1316, -4.177] },
+  ]
+  const firstId = nextId(store.deliveries)
+  return { ...store, deliverySamplesVersion: 1, deliveries: [...previous, ...samples.map((sample, index) => ({ ...sample, id: firstId + index }))] }
 }
 
 const retiredExamples = new Set(['coral-base', 'iquine-base', 'suvinil-selador', 'coral-fosco', 'iquine-esmalte', 'suvinil-massa'])
@@ -137,12 +178,12 @@ export function readStore(): Store {
   try {
     const saved = JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Store | null
     if (Array.isArray(saved?.products) && Array.isArray(saved.deliveries)) {
-      return withCatalog({ ...saved, pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] })
+      return withDeliverySamples(withCatalog({ ...saved, pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] }))
     }
     const legacy = JSON.parse(localStorage.getItem(legacyKey) ?? 'null') as LegacyStore | null
-    if (Array.isArray(legacy?.products) && Array.isArray(legacy.deliveries)) return withCatalog(migrate(legacy))
+    if (Array.isArray(legacy?.products) && Array.isArray(legacy.deliveries)) return withDeliverySamples(withCatalog(migrate(legacy)))
   } catch {
     // The demo can run without browser storage.
   }
-  return withCatalog(seedStore())
+  return withDeliverySamples(withCatalog(seedStore()))
 }

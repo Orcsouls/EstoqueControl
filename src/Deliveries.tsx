@@ -1,25 +1,35 @@
-import { useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { Clock3, MapPin } from 'lucide-react'
-import { regions, scheduleOrder } from './model'
+import { Clock3, Map, MapPin } from 'lucide-react'
+import { deliveryStatuses, deliveryVehicles, regions, scheduleOrder } from './model'
 import type { Delivery, DeliveryDraft } from './model'
 import { FormActions, Modal } from './ui'
 
-const views = [{ id: 'agenda', label: 'Agenda', icon: Clock3 }, { id: 'regions', label: 'Por região', icon: MapPin }] as const
+const DeliveryMap = lazy(() => import('./DeliveryMap'))
 
-export function Deliveries({ deliveries, create, open, close }: {
-  deliveries: Delivery[]; create: (draft: DeliveryDraft) => void; open: boolean; close: () => void
+const views = [
+  { id: 'agenda', label: 'Agenda', icon: Clock3 },
+  { id: 'regions', label: 'Por região', icon: MapPin },
+  { id: 'map', label: 'Mapa', icon: Map },
+] as const
+export type UpdateDelivery = (id: number, changes: Partial<Pick<Delivery, 'status' | 'vehicle' | 'coordinates'>>) => void
+
+export function Deliveries({ deliveries, create, update, active, open, close }: {
+  deliveries: Delivery[]; create: (draft: DeliveryDraft) => void; update: UpdateDelivery
+  active: boolean; open: boolean; close: () => void
 }) {
   const [view, setView] = useState<(typeof views)[number]['id']>('agenda')
-  const ordered = [...deliveries].sort((a, b) => scheduleOrder(a) - scheduleOrder(b))
+  const ordered = useMemo(() => [...deliveries].sort((a, b) => scheduleOrder(a) - scheduleOrder(b)), [deliveries])
   const allRegions = [...new Set([...regions, ...ordered.map((item) => item.region)])]
 
   function onTabKey(event: KeyboardEvent<HTMLDivElement>) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
-    const next = event.key === 'Home' || (event.key !== 'End' && view === 'regions') ? 'agenda' : 'regions'
-    setView(next)
-    document.getElementById(`delivery-tab-${next}`)?.focus()
+    const current = views.findIndex(({ id }) => id === view)
+    const offset = event.key === 'ArrowLeft' ? -1 : 1
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? views.length - 1 : (current + offset + views.length) % views.length
+    setView(views[index].id)
+    document.getElementById(`delivery-tab-${views[index].id}`)?.focus()
   }
 
   return (
@@ -29,19 +39,28 @@ export function Deliveries({ deliveries, create, open, close }: {
           id={`delivery-tab-${id}`} aria-selected={view === id} aria-controls={`delivery-panel-${id}`} tabIndex={view === id ? 0 : -1} onClick={() => setView(id)}><Icon size={16} aria-hidden="true" /> {label}</button>)}
       </div>
       <section role="tabpanel" id="delivery-panel-agenda" aria-labelledby="delivery-tab-agenda" hidden={view !== 'agenda'}>
-        <DeliveryList heading="Por horário" items={ordered} showRegion />
+        <DeliveryList heading="Por horário" items={ordered} update={update} showRegion />
       </section>
       <section role="tabpanel" id="delivery-panel-regions" aria-labelledby="delivery-tab-regions" hidden={view !== 'regions'}>
         <div className="work-grid">
-          {allRegions.map((region) => <DeliveryList key={region} heading={region} items={ordered.filter((item) => item.region === region)} />)}
+          {allRegions.map((region) => <DeliveryList key={region} heading={region} items={ordered.filter((item) => item.region === region)} update={update} />)}
         </div>
+      </section>
+      <section role="tabpanel" id="delivery-panel-map" aria-labelledby="delivery-tab-map" hidden={view !== 'map'}>
+        {active && view === 'map' && (
+          <Suspense fallback={<p role="status" className="panel p-4 text-sm">Carregando o mapa…</p>}>
+            <DeliveryMap deliveries={ordered} update={update} />
+          </Suspense>
+        )}
       </section>
       {open && <DeliveryForm close={close} create={create} />}
     </>
   )
 }
 
-function DeliveryList({ heading, items, showRegion = false }: { heading: string; items: Delivery[]; showRegion?: boolean }) {
+function DeliveryList({ heading, items, update, showRegion = false }: {
+  heading: string; items: Delivery[]; update: UpdateDelivery; showRegion?: boolean
+}) {
   const Icon = showRegion ? Clock3 : MapPin
   return (
     <article className="panel min-w-0 overflow-hidden">
@@ -56,7 +75,26 @@ function DeliveryList({ heading, items, showRegion = false }: { heading: string;
             </p>
             <p className="text-sm">{item.address}</p>
             {item.notes && <p className="text-xs text-slate-600">OBS · {item.notes}</p>}
-            {item.legacyDate && <p className="text-xs text-slate-600">{item.legacyDate.split('-').reverse().join('/')} · {item.legacyStatus}</p>}
+            {item.legacyDate && <p className="text-xs text-slate-600">{item.legacyDate.split('-').reverse().join('/')}</p>}
+            <div className="mt-2.5 flex flex-wrap gap-2.5">
+              <label className="form-label min-w-36">Situação
+                <select className="field select" aria-label={`Situação — DAV ${item.dav}`} value={item.status} onChange={(event) => {
+                  const status = deliveryStatuses.find((value) => value === event.target.value)
+                  if (status) update(item.id, { status })
+                }}>
+                  {deliveryStatuses.map((status) => <option key={status}>{status}</option>)}
+                </select>
+              </label>
+              <label className="form-label min-w-28">Veículo
+                <select className="field select" aria-label={`Veículo — DAV ${item.dav}`} value={item.vehicle ?? ''} onChange={(event) => {
+                  const vehicle = deliveryVehicles.find((value) => value === event.target.value)
+                  if (vehicle) update(item.id, { vehicle })
+                }}>
+                  {!item.vehicle && <option value="" disabled>A definir</option>}
+                  {deliveryVehicles.map((vehicle) => <option key={vehicle}>{vehicle}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
         </li>)}
       </ol> : <p className="p-4 text-sm text-slate-600">{showRegion ? 'Nenhuma entrega cadastrada.' : 'Sem entregas nesta região.'}</p>}
@@ -71,12 +109,18 @@ function DeliveryForm({ close, create }: { close: () => void; create: (draft: De
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const read = (name: string) => String(data.get(name) ?? '').trim()
+    const vehicle = deliveryVehicles.find((value) => value === read('vehicle'))
+    const status = deliveryStatuses.find((value) => value === read('status'))
     const draft = { customer: read('customer'), dav: read('dav'), address: read('address'), region: read('region'), time: read('time'), notes: read('notes') }
     if (!draft.customer || !draft.dav || !draft.address || !draft.time || !regions.some((region) => region === draft.region)) {
-      setError('Preencha cliente, DAV, endereço, região e horário.')
+      setError('Preencha cliente, DAV, endereço, cidade e horário.')
       return
     }
-    create(draft)
+    if (!vehicle || !status) {
+      setError('Selecione o veículo e a situação.')
+      return
+    }
+    create({ ...draft, vehicle, status })
     close()
   }
 
@@ -87,8 +131,10 @@ function DeliveryForm({ close, create }: { close: () => void; create: (draft: De
           <label className="form-label">Nome do cliente<input className="field" name="customer" maxLength={90} required autoFocus /></label>
           <label className="form-label">DAV do pedido<input className="field" name="dav" maxLength={24} placeholder="Ex.: 1081" required /></label>
           <label className="form-label sm:col-span-2">Endereço<input className="field" name="address" maxLength={180} placeholder="Rua, número e complemento" required /></label>
-          <label className="form-label">Região<select className="field select" name="region" required defaultValue=""><option value="" disabled>Selecione a região</option>{regions.map((region) => <option key={region}>{region}</option>)}</select></label>
+          <label className="form-label">Cidade<select className="field select" name="region" required defaultValue=""><option value="" disabled>Selecione a cidade</option>{regions.map((region) => <option key={region}>{region}</option>)}</select></label>
           <label className="form-label">Horário<input className="field" name="time" type="time" required /></label>
+          <label className="form-label">Veículo<select className="field select" name="vehicle" required defaultValue=""><option value="" disabled>Selecione o veículo</option>{deliveryVehicles.map((vehicle) => <option key={vehicle}>{vehicle}</option>)}</select></label>
+          <label className="form-label">Situação<select className="field select" name="status" defaultValue="Separado">{deliveryStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>
           <label className="form-label sm:col-span-2">Observações (OBS)<textarea className="field resize-y" name="notes" maxLength={240} placeholder="Opcional" rows={2} /></label>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}

@@ -9,6 +9,7 @@ import type { Mistura, Pedido, Receita, Resultado } from './pedidos'
 import { ReceiptText } from 'lucide-react'
 import { Stock } from './Stock'
 import { Deliveries } from './Deliveries'
+import type { UpdateDelivery } from './Deliveries'
 import { nextId, readStore, storeKey } from './model'
 import type { DeliveryDraft } from './model'
 import './styles.css'
@@ -151,6 +152,13 @@ function App() {
     setMessage(`DAV ${draft.dav} cadastrado em ${draft.region}.`)
   }
 
+  const updateDelivery: UpdateDelivery = (id, changes) => {
+    setStore((current) => ({
+      ...current,
+      deliveries: current.deliveries.map((delivery) => delivery.id === id ? { ...delivery, ...changes } : delivery),
+    }))
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -191,7 +199,7 @@ function App() {
             <Stock products={store.products} setMinimum={setMinimum} />
           </section>
           <section id="panel-entregas" role="tabpanel" aria-labelledby="tab-entregas" hidden={tab.id !== 'entregas'}>
-            <Deliveries deliveries={store.deliveries} create={createDelivery} open={tab.id === 'entregas' && creating} close={() => setCreating(false)} />
+            <Deliveries deliveries={store.deliveries} create={createDelivery} update={updateDelivery} active={tab.id === 'entregas'} open={tab.id === 'entregas' && creating} close={() => setCreating(false)} />
           </section>
           <section id="panel-tintometria" role="tabpanel" aria-labelledby="tab-tintometria" hidden={tab.id !== 'tintometria'}>
             {tab.id === 'tintometria' && <Tintometria key={edicao?.id ?? 'nova'} pedidos={store.pedidos} pedido={destino} edicao={edicao}
