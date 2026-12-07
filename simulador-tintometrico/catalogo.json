@@ -1,0 +1,86 @@
+{
+  "markupPercentual": 35,
+  "basesCentavos": {
+    "A-900": 1800,
+    "A-3600": 6400,
+    "B-3600": 7000,
+    "A-800": 1600,
+    "A-3200": 6000,
+    "A-16000": 28500
+  },
+  "pigmentosCentavosPorMl": {
+    "Ocre": 22,
+    "Preto": 38,
+    "Azul": 45,
+    "Vermelho": 42,
+    "Verde": 36
+  },
+  "receitas": [
+    {
+      "id": "areia-900",
+      "cor": "Areia",
+      "base": "A-900",
+      "embalagem": "900 ml",
+      "pigmentosMl": {
+        "Ocre": 4,
+        "Preto": 0.5
+      },
+      "marca": "Demo"
+    },
+    {
+      "id": "areia-3600",
+      "cor": "Areia",
+      "base": "A-3600",
+      "embalagem": "3,6 L",
+      "pigmentosMl": {
+        "Ocre": 16,
+        "Preto": 2
+      },
+      "marca": "Demo"
+    },
+    {
+      "id": "neblina-3600",
+      "cor": "Neblina",
+      "base": "B-3600",
+      "embalagem": "3,6 L",
+      "pigmentosMl": {
+        "Azul": 11.5,
+        "Preto": 3
+      },
+      "marca": "Demo"
+    },
+    {
+      "id": "areia-800",
+      "marca": "Demo",
+      "cor": "Areia",
+      "base": "A-800",
+      "embalagem": "800 ml",
+      "pigmentosMl": {
+        "Ocre": 4,
+        "Preto": 0.5
+      }
+    },
+    {
+      "id": "areia-3200",
+      "marca": "Demo",
+      "cor": "Areia",
+      "base": "A-3200",
+      "embalagem": "3200 ml",
+      "pigmentosMl": {
+        "Ocre": 16,
+        "Preto": 2
+      }
+    },
+    {
+      "id": "areia-16000",
+      "marca": "Demo",
+      "cor": "Areia",
+      "base": "A-16000",
+      "embalagem": "16000 ml",
+      "pigmentosMl": {
+        "Ocre": 80,
+        "Preto": 10
+      }
+    }
+  ]
+}

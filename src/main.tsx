@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Plus, Truck, X } from 'lucide-react'
 import logo from './assets/sao-paulo-tintas.png'
+import { Tintometria } from './Tintometria'
 import { Stock } from './Stock'
 import { Deliveries } from './Deliveries'
 import { nextId, readStore, storeKey } from './model'
@@ -12,11 +13,12 @@ import './styles.css'
 const tabs = [
   { id: 'estoque', label: 'Estoque', title: 'Acompanhamento de estoque', subtitle: 'Alertas calculados pelo estoque físico.', icon: BellRing },
   { id: 'entregas', label: 'Entregas', title: 'Entregas', subtitle: '', icon: Truck },
+  { id: 'tintometria', label: 'Tintometria', title: 'Orçamento tintométrico', subtitle: 'Simulador local com receitas e preços fictícios.', icon: FlaskConical },
 ] as const
 
 function App() {
   const [store, setStore] = useState(readStore)
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState(() => Math.max(0, tabs.findIndex(item => '#' + item.id === window.location.hash)))
   const [creating, setCreating] = useState(false)
   const [message, setMessage] = useState('')
   const [storageAvailable, setStorageAvailable] = useState(true)
@@ -119,6 +121,7 @@ function App() {
           <section id="panel-entregas" role="tabpanel" aria-labelledby="tab-entregas" hidden={tab.id !== 'entregas'}>
             <Deliveries deliveries={store.deliveries} create={createDelivery} open={tab.id === 'entregas' && creating} close={() => setCreating(false)} />
           </section>
+          <section id="panel-tintometria" role="tabpanel" aria-labelledby="tab-tintometria" hidden={tab.id !== 'tintometria'}>{tab.id === 'tintometria' && <Tintometria />}</section>
         </main>
       </div>
       <div role="status" className={message ? 'toast' : 'sr-only'}>

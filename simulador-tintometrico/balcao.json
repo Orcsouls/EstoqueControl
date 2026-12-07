@@ -1,0 +1,185 @@
+{
+  "linhas": [
+    {
+      "marca": "Coral",
+      "linha": "Decora",
+      "preco800": 2200
+    },
+    {
+      "marca": "Coral",
+      "linha": "Rende Muito",
+      "preco800": 1770
+    },
+    {
+      "marca": "Suvinil",
+      "linha": "Toque",
+      "preco800": 2450
+    },
+    {
+      "marca": "Suvinil",
+      "linha": "Rende & Cobre Muito",
+      "preco800": 1850
+    },
+    {
+      "marca": "Sherwin-Williams",
+      "linha": "Fosco (demo)",
+      "preco800": 2010
+    },
+    {
+      "marca": "Eucatex",
+      "linha": "Fosco (demo)",
+      "preco800": 1700
+    },
+    {
+      "marca": "Lukscolor",
+      "linha": "Fosco (demo)",
+      "preco800": 1960
+    },
+    {
+      "marca": "Maza",
+      "linha": "Fosco (demo)",
+      "preco800": 1650
+    }
+  ],
+  "cores": [
+    {
+      "cor": "Areia",
+      "pigmentosMl": {
+        "Ocre": 4,
+        "Preto": 0.5
+      }
+    },
+    {
+      "cor": "Neblina",
+      "pigmentosMl": {
+        "Azul": 2,
+        "Preto": 0.75
+      }
+    },
+    {
+      "cor": "Palha",
+      "pigmentosMl": {
+        "Ocre": 2
+      }
+    },
+    {
+      "cor": "Marfim",
+      "pigmentosMl": {
+        "Ocre": 1.5,
+        "Vermelho": 0.25
+      }
+    },
+    {
+      "cor": "Pêssego",
+      "pigmentosMl": {
+        "Ocre": 2,
+        "Vermelho": 1
+      }
+    },
+    {
+      "cor": "Terracota",
+      "pigmentosMl": {
+        "Vermelho": 8,
+        "Ocre": 5
+      }
+    },
+    {
+      "cor": "Rosa antigo",
+      "pigmentosMl": {
+        "Vermelho": 4,
+        "Preto": 0.75
+      }
+    },
+    {
+      "cor": "Lavanda",
+      "pigmentosMl": {
+        "Vermelho": 2,
+        "Azul": 3
+      }
+    },
+    {
+      "cor": "Ametista",
+      "pigmentosMl": {
+        "Vermelho": 6,
+        "Azul": 7
+      }
+    },
+    {
+      "cor": "Azul céu",
+      "pigmentosMl": {
+        "Azul": 3
+      }
+    },
+    {
+      "cor": "Azul petróleo",
+      "pigmentosMl": {
+        "Azul": 9,
+        "Verde": 4,
+        "Preto": 2
+      }
+    },
+    {
+      "cor": "Sálvia",
+      "pigmentosMl": {
+        "Verde": 3,
+        "Ocre": 2
+      }
+    },
+    {
+      "cor": "Oliva",
+      "pigmentosMl": {
+        "Verde": 6,
+        "Ocre": 5,
+        "Preto": 1
+      }
+    },
+    {
+      "cor": "Menta",
+      "pigmentosMl": {
+        "Verde": 2,
+        "Azul": 0.5
+      }
+    },
+    {
+      "cor": "Grafite",
+      "pigmentosMl": {
+        "Preto": 12
+      }
+    },
+    {
+      "cor": "Cinza prata",
+      "pigmentosMl": {
+        "Preto": 2
+      }
+    },
+    {
+      "cor": "Caramelo",
+      "pigmentosMl": {
+        "Ocre": 7,
+        "Vermelho": 2
+      }
+    },
+    {
+      "cor": "Mostarda",
+      "pigmentosMl": {
+        "Ocre": 9,
+        "Verde": 0.5
+      }
+    },
+    {
+      "cor": "Café",
+      "pigmentosMl": {
+        "Ocre": 6,
+        "Preto": 4,
+        "Vermelho": 4
+      }
+    },
+    {
+      "cor": "Rosa chá",
+      "pigmentosMl": {
+        "Vermelho": 2,
+        "Ocre": 0.75
+      }
+    }
+  ]
+}
