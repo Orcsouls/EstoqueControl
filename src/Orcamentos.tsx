@@ -1,22 +1,18 @@
 import { useState } from 'react'
-import { ChevronDown, Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
+import { Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
 import { dinheiro, nomePedido, subtotal, totalPedido } from './pedidos'
 import type { Cliente, Mistura, Pedido } from './pedidos'
-import { Modal } from './ui'
+import { Modal, SelectField } from './ui'
 
 type Selecao = { pedidos: Pedido[], pedido?: Pedido, selecionar: (id: number) => void, novo: () => void }
 
 export function SeletorPedido({ pedidos, pedido, selecionar, novo }: Selecao) {
   return <div className="flex flex-wrap items-end gap-2">
     <label className="form-label min-w-0 flex-[1_1_14rem]">Pedido
-      <span className="tinta-seletor">
-        <ReceiptText className="tinta-icone" size={17} aria-hidden="true" />
-        <select className="field" value={pedido?.id ?? ''} onChange={e => selecionar(Number(e.target.value))}>
-          {!pedido && <option value="">Selecione um pedido</option>}
-          {pedidos.map(p => <option key={p.id} value={p.id}>{nomePedido(p)}{p.fechado ? ' · Fechado' : ''}</option>)}
-        </select>
-        <ChevronDown className="tinta-seta" size={16} aria-hidden="true" />
-      </span>
+      <SelectField icon={ReceiptText} value={pedido?.id ?? ''} onChange={e => selecionar(Number(e.target.value))}>
+        {!pedido && <option value="">Selecione um pedido</option>}
+        {pedidos.map(p => <option key={p.id} value={p.id}>{nomePedido(p)}{p.fechado ? ' · Fechado' : ''}</option>)}
+      </SelectField>
     </label>
     <button type="button" className="button button-secondary" onClick={novo}><Plus size={16}/> Novo pedido</button>
   </div>

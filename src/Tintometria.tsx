@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Boxes, ChevronDown, Layers, PaintBucket, Palette } from 'lucide-react'
+import { Boxes, Layers, PaintBucket, Palette } from 'lucide-react'
 import './tintometria.css'
 import { BuscaCor } from './BuscaCor'
 import { paintCatalog, tintometryBrands } from './paintCatalog'
+import { SelectField } from './ui'
 
 import { dinheiro } from './pedidos'
 import type { Mistura, Receita, Resultado, Pedido } from './pedidos'
@@ -100,16 +101,11 @@ export function Tintometria({ pedidos, pedido, edicao, selecionar, novo, salvar,
       {listas.map(({campo, label, opcoes, valor}) => {
         if (campo === 'cor') return <BuscaCor key={campo} cores={opcoes} valor={valor}
           selecionar={cor => escolher({...escolhas, cor})} />
-        const Icone = icones[campo]
         return <label key={campo}>{label}
-          <span className="tinta-seletor">
-            <Icone className="tinta-icone" size={17} aria-hidden="true" />
-            <select className="field" value={valor} disabled={!opcoes.length} onChange={e => escolher({...escolhas, [campo]: e.target.value})}>
-              {!opcoes.length && <option value="">Indisponível</option>}
-              {opcoes.map(opcao => <option key={opcao}>{opcao}</option>)}
-            </select>
-            <ChevronDown className="tinta-seta" size={16} aria-hidden="true" />
-          </span>
+          <SelectField icon={icones[campo]} value={valor} disabled={!opcoes.length} onChange={e => escolher({...escolhas, [campo]: e.target.value})}>
+            {!opcoes.length && <option value="">Indisponível</option>}
+            {opcoes.map(opcao => <option key={opcao}>{opcao}</option>)}
+          </SelectField>
         </label>
       })}
       <label>Quantidade de latas<input className="field" type="number" value={quantidade} min="1" max="999" onChange={e => alterar(e.target.value)}/></label>

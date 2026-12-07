@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Palette } from 'lucide-react'
+import { Palette } from 'lucide-react'
+import { SelectFrame } from './ui'
 
 const lote = 60
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').trim()
@@ -37,8 +38,7 @@ export function BuscaCor({ cores, valor, selecionar }: {
 
   return <div className="busca-cor">
     <label htmlFor={id}>Cor</label>
-    <div className="tinta-seletor">
-      <Palette className="tinta-icone" size={17} aria-hidden="true" />
+    <SelectFrame icon={Palette}>
       <input id={id} className="field" role="combobox" aria-autocomplete="list" autoComplete="off"
         disabled={!cores.length} aria-expanded={aberta} aria-controls={id + '-lista'}
         aria-activedescendant={aberta && resultados[ativo] ? id + '-' + ativo : undefined}
@@ -60,8 +60,7 @@ export function BuscaCor({ cores, valor, selecionar }: {
             if (proximo >= limite) ampliar(limite + lote)
           }
         }} />
-      <ChevronDown className="tinta-seta" size={16} aria-hidden="true" />
-    </div>
+    </SelectFrame>
     <div hidden={!aberta} className="busca-cor-menu">
       <ul id={id + '-lista'} role="listbox" aria-label="Cores disponíveis" ref={lista}
         onScroll={e => {

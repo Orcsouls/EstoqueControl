@@ -1,9 +1,9 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { Clock3, Map, MapPin } from 'lucide-react'
+import { ClipboardCheck, Clock3, Map, MapPin, Truck } from 'lucide-react'
 import { deliveryStatuses, deliveryVehicles, regions, scheduleOrder } from './model'
 import type { Delivery, DeliveryDraft } from './model'
-import { FormActions, Modal } from './ui'
+import { FormActions, Modal, SelectField } from './ui'
 
 const DeliveryMap = lazy(() => import('./DeliveryMap'))
 
@@ -78,21 +78,21 @@ function DeliveryList({ heading, items, update, showRegion = false }: {
             {item.legacyDate && <p className="text-xs text-slate-600">{item.legacyDate.split('-').reverse().join('/')}</p>}
             <div className="mt-2.5 flex flex-wrap gap-2.5">
               <label className="form-label min-w-36">Situação
-                <select className="field select" aria-label={`Situação — DAV ${item.dav}`} value={item.status} onChange={(event) => {
+                <SelectField icon={ClipboardCheck} aria-label={`Situação — DAV ${item.dav}`} value={item.status} onChange={(event) => {
                   const status = deliveryStatuses.find((value) => value === event.target.value)
                   if (status) update(item.id, { status })
                 }}>
                   {deliveryStatuses.map((status) => <option key={status}>{status}</option>)}
-                </select>
+                </SelectField>
               </label>
-              <label className="form-label min-w-28">Veículo
-                <select className="field select" aria-label={`Veículo — DAV ${item.dav}`} value={item.vehicle ?? ''} onChange={(event) => {
+              <label className="form-label min-w-36">Veículo
+                <SelectField icon={Truck} aria-label={`Veículo — DAV ${item.dav}`} value={item.vehicle ?? ''} onChange={(event) => {
                   const vehicle = deliveryVehicles.find((value) => value === event.target.value)
                   if (vehicle) update(item.id, { vehicle })
                 }}>
                   {!item.vehicle && <option value="" disabled>A definir</option>}
                   {deliveryVehicles.map((vehicle) => <option key={vehicle}>{vehicle}</option>)}
-                </select>
+                </SelectField>
               </label>
             </div>
           </div>
@@ -131,10 +131,10 @@ function DeliveryForm({ close, create }: { close: () => void; create: (draft: De
           <label className="form-label">Nome do cliente<input className="field" name="customer" maxLength={90} required autoFocus /></label>
           <label className="form-label">DAV do pedido<input className="field" name="dav" maxLength={24} placeholder="Ex.: 1081" required /></label>
           <label className="form-label sm:col-span-2">Endereço<input className="field" name="address" maxLength={180} placeholder="Rua, número e complemento" required /></label>
-          <label className="form-label">Cidade<select className="field select" name="region" required defaultValue=""><option value="" disabled>Selecione a cidade</option>{regions.map((region) => <option key={region}>{region}</option>)}</select></label>
+          <label className="form-label">Cidade<SelectField icon={MapPin} name="region" required defaultValue=""><option value="" disabled>Selecione a cidade</option>{regions.map((region) => <option key={region}>{region}</option>)}</SelectField></label>
           <label className="form-label">Horário<input className="field" name="time" type="time" required /></label>
-          <label className="form-label">Veículo<select className="field select" name="vehicle" required defaultValue=""><option value="" disabled>Selecione o veículo</option>{deliveryVehicles.map((vehicle) => <option key={vehicle}>{vehicle}</option>)}</select></label>
-          <label className="form-label">Situação<select className="field select" name="status" defaultValue="Separado">{deliveryStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>
+          <label className="form-label">Veículo<SelectField icon={Truck} name="vehicle" required defaultValue=""><option value="" disabled>Selecione o veículo</option>{deliveryVehicles.map((vehicle) => <option key={vehicle}>{vehicle}</option>)}</SelectField></label>
+          <label className="form-label">Situação<SelectField icon={ClipboardCheck} name="status" defaultValue="Separado">{deliveryStatuses.map((status) => <option key={status}>{status}</option>)}</SelectField></label>
           <label className="form-label sm:col-span-2">Observações (OBS)<textarea className="field resize-y" name="notes" maxLength={240} placeholder="Opcional" rows={2} /></label>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}

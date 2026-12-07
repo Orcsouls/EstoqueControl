@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { BellRing, CircleCheck, Clock3, OctagonAlert, PackageSearch, Pencil, Tag, TriangleAlert } from 'lucide-react'
+import { BellRing, CircleCheck, Clock3, LayoutGrid, OctagonAlert, PackageSearch, Pencil, Tag, TriangleAlert } from 'lucide-react'
 import { brands, daysWithoutStock, deficit, stockStatus } from './model'
 import type { Product, StockStatus } from './model'
-import { FormActions, Modal } from './ui'
+import { FormActions, Modal, SelectField } from './ui'
 
 const groups = {
   zero: { label: 'Zerados', itemLabel: 'Zerado', icon: OctagonAlert, color: 'bg-rose-50 text-rose-800' },
@@ -48,27 +48,27 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
   return (
     <>
       <div className="panel mb-4 flex flex-wrap items-end gap-3 p-4">
-        <label className="form-label min-w-32 flex-1 sm:flex-none">Marca
-          <select className="field select" value={brand} onChange={(event) => setBrand(event.target.value)}>
+        <label className="form-label min-w-40 flex-1 sm:flex-none">Marca
+          <SelectField icon={Tag} value={brand} onChange={(event) => setBrand(event.target.value)}>
             <option value="all">Todas as marcas</option>
             {brands.map((name) => <option key={name}>{name}</option>)}
-          </select>
+          </SelectField>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Urgência
-          <select className="field select" value={urgency} onChange={(event) => setUrgency(event.target.value)}>
+          <SelectField icon={BellRing} value={urgency} onChange={(event) => setUrgency(event.target.value)}>
             <option value="all">Todas as situações</option>
             <option value="zero">Zerado</option>
             <option value="low">Abaixo do mínimo</option>
             <option value="minimum">No mínimo</option>
             <option value="ok">Em dia</option>
             <option value="unreported">Sem dados para alerta</option>
-          </select>
+          </SelectField>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Visualização
-          <select className="field select" value={listByBrand ? 'brand' : 'urgency'} onChange={(event) => setListByBrand(event.target.value === 'brand')}>
+          <SelectField icon={LayoutGrid} value={listByBrand ? 'brand' : 'urgency'} onChange={(event) => setListByBrand(event.target.value === 'brand')}>
             <option value="urgency">Por urgência</option>
             <option value="brand">Lista por marca</option>
-          </select>
+          </SelectField>
         </label>
         <p role="status" className="text-sm text-slate-600 sm:ml-auto sm:pb-2">{results.length} {results.length === 1 ? 'produto' : 'produtos'} · {results.filter((item) => deficit(item) > 0).length} abaixo do mínimo</p>
       </div>

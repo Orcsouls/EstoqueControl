@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { KeyRound, LocateFixed, MapPin, Route } from 'lucide-react'
+import { Clock3, KeyRound, LocateFixed, MapPin, Route, Truck } from 'lucide-react'
 import mapboxgl from 'mapbox-gl'
 import type { GeoJSONSource } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
@@ -9,6 +9,7 @@ import type { Coordinates, Delivery } from './model'
 import type { UpdateDelivery } from './Deliveries'
 import { fetchReachableArea, fetchTravelEstimates } from './mapboxRouting'
 import type { ReachableArea, TravelEstimate } from './mapboxRouting'
+import { SelectField } from './ui'
 
 const tokenStorage = 'estoquecontrol.mapbox.public-token'
 const publicToken = /^pk\.[\w.-]+$/
@@ -138,21 +139,21 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
         {token && (
           <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
             <label className="form-label flex-1 sm:flex-none">Saída de referência
-              <select className="field select" value={city} onChange={(event) => {
+              <SelectField icon={LocateFixed} value={city} onChange={(event) => {
                 const selected = regions.find((region) => region === event.target.value)
                 if (selected) { cancelAnalysis(); setCity(selected) }
-              }}>{regions.map((region) => <option key={region}>{region}</option>)}</select>
+              }}>{regions.map((region) => <option key={region}>{region}</option>)}</SelectField>
             </label>
-            <label className="form-label flex-1 sm:flex-none">Veículo
-              <select className="field select" value={vehicle} onChange={(event) => { cancelAnalysis(); setVehicle(event.target.value); setPinId(undefined) }}>
+            <label className="form-label min-w-36 flex-1 sm:flex-none">Veículo
+              <SelectField icon={Truck} value={vehicle} onChange={(event) => { cancelAnalysis(); setVehicle(event.target.value); setPinId(undefined) }}>
                 <option value="all">Todos</option>
                 {deliveryVehicles.map((item) => <option key={item}>{item}</option>)}
-              </select>
+              </SelectField>
             </label>
-            <label className="form-label flex-1 sm:flex-none">Tempo de alcance
-              <select className="field select" value={minutes} onChange={(event) => { cancelAnalysis(); setMinutes(Number(event.target.value)) }}>
+            <label className="form-label min-w-36 flex-1 sm:flex-none">Tempo de alcance
+              <SelectField icon={Clock3} value={minutes} onChange={(event) => { cancelAnalysis(); setMinutes(Number(event.target.value)) }}>
                 {[15, 30, 45, 60].map((value) => <option key={value} value={value}>{value} min</option>)}
-              </select>
+              </SelectField>
             </label>
             <button type="button" className="button button-primary disabled:opacity-50" disabled={pending === key} onClick={calculate}>
               <Route size={16} aria-hidden="true" /> {pending === key ? 'Calculando…' : 'Calcular alcance e trajetos'}
@@ -168,14 +169,14 @@ export default function DeliveryMap({ deliveries, update }: { deliveries: Delive
             <div className="grid gap-3 border-t border-line p-4">
               {result?.area && <p className="flex items-center gap-2 text-sm"><span className="size-3 rounded bg-indigo-500" aria-hidden="true" /> Alcance estimado em {minutes} min saindo de {city}.</p>}
               <label className="form-label">
-                <span className="flex items-center gap-1.5"><MapPin size={16} aria-hidden="true" /> Definir ponto de uma entrega</span>
-                <select className="field select" value={pinId ?? ''} onChange={(event) => {
+                Definir ponto de uma entrega
+                <SelectField icon={MapPin} value={pinId ?? ''} onChange={(event) => {
                   setNotice('')
                   setPinId(event.target.value ? Number(event.target.value) : undefined)
                 }}>
                   <option value="">Selecione uma entrega</option>
                   {visible.map((item) => <option value={item.id} key={item.id}>DAV {item.dav} · {item.customer} · {item.region}{item.coordinates ? ' · Com ponto' : ''}</option>)}
-                </select>
+                </SelectField>
               </label>
               {assigning && <p className="text-sm font-semibold text-brand-800">Clique no mapa para salvar o ponto do DAV {assigning.dav}.</p>}
               {notice && <p className="text-sm font-semibold text-brand-800" role="status">{notice}</p>}

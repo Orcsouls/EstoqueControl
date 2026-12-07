@@ -1,6 +1,25 @@
 import { useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
-import { X } from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import { ChevronDown, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+
+export function SelectFrame({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="select-frame">
+      <Icon className="select-leading" size={17} aria-hidden="true" />
+      {children}
+      <ChevronDown className="select-chevron" size={16} aria-hidden="true" />
+    </span>
+  )
+}
+
+export function SelectField({ icon, className, ...props }: ComponentProps<'select'> & { icon: LucideIcon }) {
+  return (
+    <SelectFrame icon={icon}>
+      <select {...props} className={className ? `field ${className}` : 'field'} />
+    </SelectFrame>
+  )
+}
 
 export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
