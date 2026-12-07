@@ -126,9 +126,10 @@ function withDeliverySamples(store: Store): Store {
   if (store.deliverySamplesVersion === 1) return store
 
   const previous = store.deliveries.flatMap((item) => {
-    const place = `${item.region} ${item.address}`
-    const supportedRegion = regions.find((region) => place.toLocaleLowerCase('pt-BR').includes(region.split(' - ')[0].toLocaleLowerCase('pt-BR')))
-    if (!supportedRegion && (/\bfortaleza\b/i.test(place) || /\b(?:aldeota|meireles)\b/i.test(item.region))) return []
+    const cityAtEnd = /(?:^|[,·])\s*(Fortaleza|Cascavel|Pindoretama|Beberibe)(?:\s*[-,]\s*CE)?\s*$/i
+    const city = (cityAtEnd.exec(item.region)?.[1] ?? cityAtEnd.exec(item.address)?.[1])?.toLowerCase()
+    if (city === 'fortaleza' || (!city && /\b(?:aldeota|meireles)\b/i.test(item.region))) return []
+    const supportedRegion = regions.find((region) => region.split(' - ')[0].toLowerCase() === city)
     return [{ ...item, region: supportedRegion ?? item.region, status: migratedStatus(item.status ?? item.legacyStatus), vehicle: item.vehicle ?? null }]
   })
   const samples: DeliveryDraft[] = [

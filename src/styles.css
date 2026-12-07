@@ -89,7 +89,9 @@
   }
   .delivery-map-city[data-origin="true"] { background: #25119b; color: #fff; }
   .delivery-map-pin {
-    @apply grid size-8 place-items-center rounded-full border-2 border-white text-xs font-bold text-white shadow-md;
+    @apply grid size-8 place-items-center rounded-full border-2 text-xs font-bold shadow-md;
+    border-color: #fff;
+    color: #fff;
     background: #475569;
   }
   .delivery-map-pin[data-vehicle="Strada"] { background: #4338ca; }
