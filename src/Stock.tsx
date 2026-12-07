@@ -1,25 +1,38 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { BellRing, CircleCheck, Clock3, OctagonAlert, Pencil, TriangleAlert } from 'lucide-react'
+import { BellRing, CircleCheck, Clock3, OctagonAlert, Pencil, Tag, TriangleAlert } from 'lucide-react'
 import { brands, daysWithoutStock, deficit, stockStatus } from './model'
 import type { Product, StockStatus } from './model'
 import { FormActions, Modal } from './ui'
 
 const groups = {
-  zero: { label: 'Zerados', icon: OctagonAlert, color: 'bg-rose-50 text-rose-800' },
-  low: { label: 'Abaixo do mínimo com saldo', icon: TriangleAlert, color: 'bg-amber-50 text-amber-900' },
-  minimum: { label: 'No mínimo', icon: BellRing, color: 'bg-amber-50 text-amber-900' },
-  ok: { label: 'Em dia', icon: CircleCheck, color: 'bg-emerald-50 text-emerald-800' },
-} satisfies Record<StockStatus, { label: string; icon: typeof BellRing; color: string }>
+  zero: { label: 'Zerados', itemLabel: 'Zerado', icon: OctagonAlert, color: 'bg-rose-50 text-rose-800' },
+  low: { label: 'Abaixo do mínimo com saldo', itemLabel: 'Abaixo do mínimo', icon: TriangleAlert, color: 'bg-amber-50 text-amber-900' },
+  minimum: { label: 'No mínimo', itemLabel: 'No mínimo', icon: BellRing, color: 'bg-amber-50 text-amber-900' },
+  ok: { label: 'Em dia', itemLabel: 'Em dia', icon: CircleCheck, color: 'bg-emerald-50 text-emerald-800' },
+} satisfies Record<StockStatus, { label: string; itemLabel: string; icon: typeof BellRing; color: string }>
 
 export function Stock({ products, setMinimum }: { products: Product[]; setMinimum: (id: string, minimum: number) => void }) {
   const [brand, setBrand] = useState('all')
   const [urgency, setUrgency] = useState('all')
+  const [listByBrand, setListByBrand] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
   const results = products.filter((item) =>
     (brand === 'all' || item.brand === brand) &&
     (urgency === 'all' || (urgency === 'low' ? deficit(item) > 0 : urgency === stockStatus(item))),
   )
+  const sections = listByBrand
+    ? brands.map((name) => ({
+        key: name,
+        label: name,
+        icon: Tag,
+        color: 'bg-brand-50 text-brand-800',
+        items: results.filter((item) => item.brand === name),
+      }))
+    : Object.entries(groups).map(([key, { label, icon, color }]) => ({
+        key, label, icon, color,
+        items: results.filter((item) => stockStatus(item) === key),
+      }))
   const close = () => setEditing(null)
 
   function saveMinimum(event: FormEvent<HTMLFormElement>) {
@@ -49,11 +62,16 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
             <option value="ok">Em dia</option>
           </select>
         </label>
+        <label className="form-label min-w-40 flex-1 sm:flex-none">Visualização
+          <select className="field select" value={listByBrand ? 'brand' : 'urgency'} onChange={(event) => setListByBrand(event.target.value === 'brand')}>
+            <option value="urgency">Por urgência</option>
+            <option value="brand">Lista por marca</option>
+          </select>
+        </label>
         <p role="status" className="text-sm text-slate-600 sm:ml-auto sm:pb-2">{results.length} {results.length === 1 ? 'produto' : 'produtos'} · {results.filter((item) => deficit(item) > 0).length} abaixo do mínimo</p>
       </div>
-      <div className="work-grid">
-        {(Object.entries(groups) as [StockStatus, (typeof groups)[StockStatus]][]).map(([key, { label, icon: Icon, color }]) => {
-          const items = results.filter((item) => stockStatus(item) === key)
+      <div className={listByBrand ? 'grid gap-4' : 'work-grid'}>
+        {sections.map(({ key, label, icon: Icon, color, items }) => {
           if (!items.length) return null
           return (
             <article className="panel min-w-0 overflow-hidden" key={key}>
@@ -62,16 +80,19 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
                 {items.map((item) => {
                   const days = daysWithoutStock(item)
                   const missing = deficit(item)
+                  const status = stockStatus(item)
+                  const { icon: StatusIcon, itemLabel, color: statusColor } = groups[status]
                   return (
                     <li key={item.id} className="flex items-start justify-between gap-2 p-3 sm:p-4">
                       <div className="min-w-0">
                         <p className="font-semibold">{item.name} · {item.size}</p>
-                        <p className="text-xs text-slate-600">{item.brand}</p>
+                        {!listByBrand && <p className="text-xs text-slate-600">{item.brand}</p>}
                         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600">
                           <span>Físico <strong>{item.physical}</strong></span><span>Provisão <strong>{item.provision ?? '—'}</strong></span>
                           <span>Mínimo <strong>{item.minimum}</strong></span>{missing > 0 && <span>Faltam <strong>{missing} un.</strong></span>}
                         </p>
-                        {key === 'zero' && <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-800"><Clock3 size={14} aria-hidden="true" />{days === null ? 'Data em que zerou indisponível' : `${days} ${days === 1 ? 'dia' : 'dias'} sem estoque`}</p>}
+                        {status === 'zero' && <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-800"><Clock3 size={14} aria-hidden="true" />{days === null ? 'Data em que zerou indisponível' : `${days} ${days === 1 ? 'dia' : 'dias'} sem estoque`}</p>}
+                        {listByBrand && <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold ${statusColor}`}><StatusIcon size={14} className="shrink-0" aria-hidden="true" />{itemLabel}</span>}
                       </div>
                       <button type="button" className="icon-button" aria-label={`Ajustar mínimo de ${item.name} (${item.brand})`} onClick={() => setEditing(item)}><Pencil size={15} aria-hidden="true" /></button>
                     </li>
