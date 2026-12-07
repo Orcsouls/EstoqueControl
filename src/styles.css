@@ -45,6 +45,12 @@
   .metrics { @apply mb-5 grid grid-cols-3 gap-2 sm:gap-4; }
   .dashboard-grid { @apply grid min-w-0 items-start gap-4; }
   .panel { @apply rounded-xl border border-line bg-white shadow-[0_2px_5px_#19164a06]; }
+  .work-grid { @apply grid items-start gap-4 md:grid-cols-2; }
+  .group-header { @apply flex items-center justify-between gap-2 px-3 py-3 sm:px-4; }
+  .group-header h2 { @apply flex items-center gap-2 text-sm font-bold sm:text-base; }
+  .group-header svg { @apply shrink-0; }
+  .group-header > span { @apply shrink-0 text-xs font-semibold tabular-nums; }
+  .delivery-tab[aria-selected="true"] { @apply border-brand-100 bg-brand-50 text-brand-800; }
   .panel-head { @apply flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5; }
   .panel-head h2 { @apply text-base font-bold tracking-tight text-ink; }
   .panel-head p { @apply mt-0.5 text-sm text-slate-600; }

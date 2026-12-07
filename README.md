@@ -1,10 +1,9 @@
 # EstoqueControl
 
-Painel da São Paulo Tintas para acompanhar estoque, reservas e entregas. Feito com React, TypeScript, Vite e Tailwind CSS.
+Painel da São Paulo Tintas para acompanhar estoque e entregas. Feito com React, TypeScript, Vite e Tailwind CSS.
 
-- **Alertas de estoque** — filtre por marca, ajuste o mínimo por produto e copie a lista de reposição.
-- **Reservas** — separe unidades por pedido e acompanhe o saldo disponível para venda.
-- **Entregas** — agende por data e bairro, organize a ordem das paradas e abra o trajeto no Google Maps.
+- **Estoque** — combine marca e urgência, compare o saldo físico ao de provisão e confira a falta até o mínimo e os dias sem saldo.
+- **Entregas** — cadastre cliente, DAV, endereço, região, horário e observações. Consulte por horário na Agenda ou agrupe na aba Por região.
 
 ## Como executar
 
