@@ -283,9 +283,9 @@ function SharedStore({ client, Workspace, signOut, authError }: {
           {recovery}
           {row && !draft && <>
             <p>Escolha como iniciar a base compartilhada.</p>
-            <button className="button button-primary" type="button" onClick={() => save(createEmptyStore())}>Iniciar com catálogo sem saldos</button>
-            <button className="button button-secondary" type="button" onClick={() => save(readStore())}>Importar os dados deste navegador</button>
-            <p className="text-xs text-slate-600">A importação inclui os produtos, pedidos e entregas locais, inclusive exemplos que ainda estiverem salvos.</p>
+            <button className="button button-primary" type="button" onClick={() => save(createEmptyStore())}>Iniciar com painel vazio</button>
+            <button className="button button-secondary" type="button" onClick={() => save(readStore())}>Importar entregas e pedidos deste navegador</button>
+            <p className="text-xs text-slate-600">Os produtos serão recebidos pela integração de estoque.</p>
           </>}
           {signOutButton}
         </>

@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plus, Sun, Truck, X } from 'lucide-react'
+import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plug, Plus, Sun, Truck, X } from 'lucide-react'
 import logo from './assets/sao-paulo-tintas.png'
 import { Tintometria } from './Tintometria'
 import { Orcamento, SeletorPedido } from './Orcamentos'
@@ -20,6 +20,7 @@ const tabs = [
   { id: 'entregas', label: 'Entregas', title: 'Entregas', subtitle: '', icon: Truck },
   { id: 'tintometria', label: 'Tintometria', title: 'Orçamento tintométrico', subtitle: 'Simulador local com receitas e preços fictícios.', icon: FlaskConical },
   { id: 'orcamentos', label: 'Orçamentos', title: 'Orçamentos e pedidos', subtitle: '', icon: ReceiptText },
+  { id: 'integracoes', label: 'Integrações', title: 'Integrações', subtitle: '', icon: Plug },
 ] as const
 
 const CloudWorkspace = lazy(() => import('./CloudWorkspace'))
@@ -81,7 +82,7 @@ function App({ store, setStore, storageNote, connectionActions }: WorkspaceProps
     setMessage('Pedido #' + pedido.id + ' excluído.')
   }
 
-  function irPara(id: 'orcamentos' | 'tintometria') {
+  function irPara(id: (typeof tabs)[number]['id']) {
     setActive(tabs.findIndex(t => t.id === id))
   }
 
@@ -191,7 +192,10 @@ function App({ store, setStore, storageNote, connectionActions }: WorkspaceProps
             {tab.id === 'entregas' && <button type="button" className="button button-primary" onClick={() => setCreating(true)}><Plus size={18} aria-hidden="true" /> Nova entrega</button>}
           </div>
           <section id="panel-estoque" role="tabpanel" aria-labelledby="tab-estoque" hidden={tab.id !== 'estoque'}>
-            <Stock products={store.products} setMinimum={setMinimum} />
+            <Stock products={store.products} setMinimum={setMinimum} openIntegrations={() => {
+              irPara('integracoes')
+              document.getElementById('tab-integracoes')?.focus()
+            }} />
           </section>
           <section id="panel-entregas" role="tabpanel" aria-labelledby="tab-entregas" hidden={tab.id !== 'entregas'}>
             <Deliveries deliveries={store.deliveries} create={createDelivery} update={updateDelivery} active={tab.id === 'entregas'} open={tab.id === 'entregas' && creating} close={() => setCreating(false)} />
@@ -208,6 +212,19 @@ function App({ store, setStore, storageNote, connectionActions }: WorkspaceProps
                 adicionar={() => irPara('tintometria')} editar={item => { editarItem(item.id); irPara('tintometria') }}
                 fechar={() => { atualizarPedido(p => ({...p, fechado: true})); setMessage('Pedido #' + pedido.id + ' fechado.') }} />}
             </>}
+          </section>
+          <section id="panel-integracoes" role="tabpanel" aria-labelledby="tab-integracoes" hidden={tab.id !== 'integracoes'}>
+            <article className="panel grid max-w-xl gap-3 p-5">
+              <h2 className="flex items-center gap-2 font-semibold"><Plug size={18} aria-hidden="true" /> Estoque da loja</h2>
+              <p className="text-sm text-slate-600">
+                {connectionActions ? (store.stockSyncedAt ? 'Estoque recebido pela API.' : 'Aguardando a primeira sincronização com o sistema da loja.') : 'A integração de estoque requer uma conexão com o Supabase.'}
+              </p>
+              {store.stockSyncedAt && <p className="text-sm text-slate-600">
+                Posição de <time dateTime={store.stockSyncedAt}>{new Date(store.stockSyncedAt).toLocaleString('pt-BR', {
+                  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Fortaleza',
+                })}</time> · {store.products.length} {store.products.length === 1 ? 'produto' : 'produtos'}
+              </p>}
+            </article>
           </section>
         </main>
       </div>

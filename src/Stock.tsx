@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { BellRing, CircleCheck, Clock3, LayoutGrid, OctagonAlert, PackageSearch, Pencil, Tag, TriangleAlert } from 'lucide-react'
-import { brands, daysWithoutStock, deficit, stockStatus } from './model'
+import { daysWithoutStock, deficit, stockStatus } from './model'
 import type { Product, StockStatus } from './model'
 import { FormActions, Modal, SelectField } from './ui'
 
@@ -13,13 +13,17 @@ const groups = {
   unreported: { label: 'Sem dados para alerta', itemLabel: 'Sem dados para alerta', icon: PackageSearch, color: 'bg-slate-100 text-slate-700' },
 } satisfies Record<StockStatus, { label: string; itemLabel: string; icon: typeof BellRing; color: string }>
 
-export function Stock({ products, setMinimum }: { products: Product[]; setMinimum: (id: string, minimum: number) => void }) {
-  const [brand, setBrand] = useState('all')
+export function Stock({ products, setMinimum, openIntegrations }: {
+  products: Product[]; setMinimum: (id: string, minimum: number) => void; openIntegrations: () => void
+}) {
+  const [brand, setBrand] = useState('')
   const [urgency, setUrgency] = useState('all')
   const [listByBrand, setListByBrand] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
+  const brands = [...new Set(products.map((item) => item.brand))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const selectedBrand = brands.includes(brand) ? brand : ''
   const results = products.filter((item) =>
-    (brand === 'all' || item.brand === brand) &&
+    (!selectedBrand || item.brand === selectedBrand) &&
     (urgency === 'all' || (urgency === 'low' ? deficit(item) > 0 : urgency === stockStatus(item))),
   )
   const sections = listByBrand
@@ -45,13 +49,24 @@ export function Stock({ products, setMinimum }: { products: Product[]; setMinimu
     close()
   }
 
+  if (!products.length) return (
+    <div className="panel grid justify-items-start gap-3 p-5">
+      <PackageSearch size={23} className="text-brand-700" aria-hidden="true" />
+      <div>
+        <h2 className="font-semibold">Nenhum produto no estoque</h2>
+        <p className="mt-1 text-sm text-slate-600">Os produtos aparecem aqui após a sincronização com o sistema da loja.</p>
+      </div>
+      <button type="button" className="button button-secondary" onClick={openIntegrations}>Ver integração de estoque</button>
+    </div>
+  )
+
   return (
     <>
       <div className="panel mb-4 flex flex-wrap items-end gap-3 p-4">
         <label className="form-label min-w-40 flex-1 sm:flex-none">Marca
-          <SelectField icon={Tag} value={brand} onChange={(event) => setBrand(event.target.value)}>
-            <option value="all">Todas as marcas</option>
-            {brands.map((name) => <option key={name}>{name}</option>)}
+          <SelectField icon={Tag} value={selectedBrand} onChange={(event) => setBrand(event.target.value)}>
+            <option value="">Todas as marcas</option>
+            {brands.map((name) => <option key={name} value={name}>{name}</option>)}
           </SelectField>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Urgência

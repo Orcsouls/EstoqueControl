@@ -1,7 +1,3 @@
-import { brands, paintCatalog } from './paintCatalog'
-import type { PaintBrand } from './paintCatalog'
-
-export { brands } from './paintCatalog'
 export const regions = ['Cascavel - CE', 'Pindoretama - CE', 'Beberibe - CE'] as const
 export const deliveryStatuses = ['Separado', 'Em Rota', 'Entregue', 'Para Remarcar'] as const
 export const deliveryVehicles = ['Strada', 'Moto'] as const
@@ -22,13 +18,13 @@ export const deliveryCenters: Record<(typeof regions)[number], Coordinates> = {
 
 export type Product = {
   id: string
-  brand: PaintBrand
+  brand: string
   name: string
   size: string | null
   physical: number | null
   provision: number | null
   minimum: number | null
-  zeroSince?: string
+  zeroSince?: string | null
 }
 
 export type DeliveryDraft = {
@@ -46,6 +42,7 @@ export type DeliveryDraft = {
 export type Delivery = DeliveryDraft & { id: number; legacyDate?: string; legacyStatus?: string }
 export type Store = {
   products: Product[]
+  stockSyncedAt?: string
   deliveries: Delivery[]
   pedidos: import('./pedidos').Pedido[]
   ultimoPedidoId?: number
@@ -54,7 +51,8 @@ export type Store = {
 export type StockStatus = 'zero' | 'low' | 'minimum' | 'ok' | 'unreported'
 
 const legacyKey = 'sao-paulo-tintas:operacoes:v1'
-export const storeKey = 'sao-paulo-tintas:operacoes:v2'
+const previousStoreKey = 'sao-paulo-tintas:operacoes:v2'
+export const storeKey = 'sao-paulo-tintas:operacoes:v3'
 
 const olderCustomers: Record<string, string> = {
   '1042': 'Marina Costa', '1043': 'Pedro Lima', '1044': 'Ana Martins',
@@ -62,20 +60,17 @@ const olderCustomers: Record<string, string> = {
 }
 
 type LegacyStore = {
-  products: (Omit<Product, 'physical' | 'provision'> & { stock: number })[]
   deliveries: {
     id: number; order: string; address: string; neighborhood: string;
     city: string; window: string; date: string; status: string
   }[]
 }
 
-function calendarDate(date: Date, offset = 0) {
-  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() + offset)).toISOString().slice(0, 10)
-}
+const storeCalendar = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'America/Fortaleza' })
 
 export function daysWithoutStock(product: Product, today = new Date()) {
   if (product.physical !== 0 || !product.zeroSince) return null
-  const days = (Date.parse(calendarDate(today)) - Date.parse(product.zeroSince)) / 86400000
+  const days = (Date.parse(storeCalendar.format(today)) - Date.parse(product.zeroSince)) / 86400000
   return Number.isFinite(days) ? Math.max(0, days) : null
 }
 
@@ -100,14 +95,6 @@ export function nextId(deliveries: Delivery[]) {
   return deliveries.reduce((greatest, item) => Math.max(greatest, item.id), 0) + 1
 }
 
-function seedStore(): Store {
-  return {
-    pedidos: [],
-    products: [],
-    deliveries: [],
-  }
-}
-
 function migratedStatus(status?: string): DeliveryStatus {
   if (status === 'Saiu para entrega' || status === 'Em Rota') return 'Em Rota'
   if (status === 'Entregue') return 'Entregue'
@@ -118,7 +105,7 @@ function migratedStatus(status?: string): DeliveryStatus {
 function migrate(legacy: LegacyStore): Store {
   return {
     pedidos: [],
-    products: legacy.products.map(({ stock, ...product }) => ({ ...product, physical: stock, provision: null })),
+    products: [],
     deliveries: legacy.deliveries.map(({ id, order, address, neighborhood, city, window, date, status }) => ({
       id, customer: olderCustomers[order] ?? 'Cliente não informado', dav: order,
       address: [address, neighborhood, city].filter(Boolean).join(', '),
@@ -149,56 +136,20 @@ function withDeliverySamples(store: Store): Store {
   return { ...store, deliverySamplesVersion: 1, deliveries: [...previous, ...samples.map((sample, index) => ({ ...sample, id: firstId + index }))] }
 }
 
-const retiredExamples = new Set(['coral-base', 'iquine-base', 'suvinil-selador', 'coral-fosco', 'iquine-esmalte', 'suvinil-massa'])
-const demoBalances = [
-  { physical: 0, provision: 0, minimum: 5, zeroAge: 7 },
-  { physical: 2, provision: 1, minimum: 6, zeroAge: 0 },
-  { physical: 4, provision: 3, minimum: 4, zeroAge: 0 },
-  { physical: 12, provision: 10, minimum: 5, zeroAge: 0 },
-  { physical: 8, provision: 6, minimum: 3, zeroAge: 0 },
-  { physical: 0, provision: 0, minimum: 4, zeroAge: 3 },
-]
-
-function withCatalog(store: Store, includeDemoBalances = true): Store {
-  const today = new Date()
-  const saved = new Map(store.products.filter(({ id }) => !retiredExamples.has(id)).map((product) => [product.id, product]))
-  const references = brands.flatMap((brand) => paintCatalog[brand].map((name) => ({
-    id: `catalogo:${brand}:${name}`,
-    brand,
-    name,
-    size: null,
-  })))
-  references.forEach((reference, index) => {
-    const existing = saved.get(reference.id)
-    if (existing && existing.physical !== null) return
-    if (!includeDemoBalances) {
-      if (!existing) saved.set(reference.id, { ...reference, physical: null, provision: null, minimum: null })
-      return
-    }
-    const { physical, provision, minimum, zeroAge } = demoBalances[index % demoBalances.length]
-    saved.set(reference.id, {
-      ...reference, ...existing, physical, provision: existing?.provision ?? provision,
-      minimum: existing?.minimum ?? minimum,
-      zeroSince: physical === 0 ? calendarDate(today, -zeroAge) : undefined,
-    })
-  })
-  return { ...store, products: [...saved.values()] }
-}
-
 export function createEmptyStore(): Store {
-  return withCatalog({ products: [], deliveries: [], pedidos: [], deliverySamplesVersion: 1 }, false)
+  return { products: [], deliveries: [], pedidos: [], deliverySamplesVersion: 1 }
 }
 
 export function readStore(): Store {
   try {
-    const saved = JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Store | null
-    if (Array.isArray(saved?.products) && Array.isArray(saved.deliveries)) {
-      return withDeliverySamples(withCatalog({ ...saved, pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] }))
+    const saved = JSON.parse(localStorage.getItem(storeKey) ?? localStorage.getItem(previousStoreKey) ?? 'null') as Store | null
+    if (Array.isArray(saved?.deliveries)) {
+      return withDeliverySamples({ ...saved, products: [], pedidos: Array.isArray(saved.pedidos) ? saved.pedidos : [] })
     }
     const legacy = JSON.parse(localStorage.getItem(legacyKey) ?? 'null') as LegacyStore | null
-    if (Array.isArray(legacy?.products) && Array.isArray(legacy.deliveries)) return withDeliverySamples(withCatalog(migrate(legacy)))
+    if (Array.isArray(legacy?.deliveries)) return withDeliverySamples(migrate(legacy))
   } catch {
     // The demo can run without browser storage.
   }
-  return withDeliverySamples(withCatalog(seedStore()))
+  return withDeliverySamples({ products: [], deliveries: [], pedidos: [] })
 }
