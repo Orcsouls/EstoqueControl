@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useLayoutEffect, useState } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plus, Sun, Truck, X } from 'lucide-react'
@@ -12,6 +12,7 @@ import { Deliveries } from './Deliveries'
 import type { UpdateDelivery } from './Deliveries'
 import { nextId, readStore, storeKey } from './model'
 import type { DeliveryDraft } from './model'
+import type { WorkspaceProps } from './workspace'
 import './styles.css'
 
 const tabs = [
@@ -21,7 +22,11 @@ const tabs = [
   { id: 'orcamentos', label: 'Orçamentos', title: 'Orçamentos e pedidos', subtitle: '', icon: ReceiptText },
 ] as const
 
-function App() {
+const CloudWorkspace = lazy(() => import('./CloudWorkspace'))
+const cloudUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? ''
+const cloudKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? ''
+
+function App({ store, setStore, storageNote, connectionActions }: WorkspaceProps) {
   const [noturno, setNoturno] = useState(() => {
     try {
       const salvo = localStorage.getItem('estoquecontrol.tema')
@@ -38,11 +43,9 @@ function App() {
       localStorage.setItem('estoquecontrol.tema', noturno ? 'light' : 'dark')
     } catch { /* Mantém a seleção durante esta sessão. */ }
   }
-  const [store, setStore] = useState(readStore)
   const [active, setActive] = useState(() => Math.max(0, tabs.findIndex(item => '#' + item.id === window.location.hash)))
   const [creating, setCreating] = useState(false)
   const [message, setMessage] = useState('')
-  const [storageAvailable, setStorageAvailable] = useState(true)
   const tab = tabs[active]
   const [selecionado, selecionarPedido] = useState<number>()
   const [editando, editarItem] = useState<string>()
@@ -90,14 +93,6 @@ function App() {
       cotacao.quantidade + (cotacao.quantidade === 1 ? ' lata adicionada' : ' latas adicionadas') + ' ao pedido #' + destino.id + '.')
     if (edicao) { editarItem(undefined); irPara('orcamentos') }
   }
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(storeKey, JSON.stringify(store))
-    } catch {
-      setStorageAvailable(false)
-    }
-  }, [store])
 
   useEffect(() => {
     if (!message) return
@@ -178,7 +173,7 @@ function App() {
             ))}
           </div>
         </div>
-        <p className="sidebar-note">{storageAvailable ? 'Os dados de demonstração ficam neste navegador.' : 'O navegador bloqueou o salvamento local.'}</p>
+        <p className="sidebar-note">{storageNote}</p>
       </aside>
       <div className="workspace">
         <header className="topbar">
@@ -187,7 +182,7 @@ function App() {
             <button type="button" className="button button-secondary button-small" aria-pressed={noturno} onClick={alternarTema}>
               {noturno ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />} Modo noturno
             </button>
-            <span className="demo-pill"><FlaskConical size={15} aria-hidden="true" /> Modo demonstração</span>
+            {connectionActions ?? <span className="demo-pill"><FlaskConical size={15} aria-hidden="true" /> Modo demonstração</span>}
           </div>
         </header>
         <main className="page">
@@ -223,4 +218,26 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+function LocalWorkspace() {
+  const [store, setStore] = useState(readStore)
+  const [storageAvailable, setStorageAvailable] = useState(true)
+  useEffect(() => {
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(store))
+    } catch {
+      setStorageAvailable(false)
+    }
+  }, [store])
+  return <App store={store} setStore={setStore}
+    storageNote={storageAvailable ? 'Os dados de demonstração ficam neste navegador.' : 'O navegador bloqueou o salvamento local.'} />
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    {cloudUrl || cloudKey ? (
+      <Suspense fallback={<p className="p-6" role="status">Conectando ao Supabase…</p>}>
+        <CloudWorkspace url={cloudUrl} publishableKey={cloudKey} Workspace={App} />
+      </Suspense>
+    ) : <LocalWorkspace />}
+  </StrictMode>,
+)

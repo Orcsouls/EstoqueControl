@@ -159,7 +159,7 @@ const demoBalances = [
   { physical: 0, provision: 0, minimum: 4, zeroAge: 3 },
 ]
 
-function withCatalog(store: Store): Store {
+function withCatalog(store: Store, includeDemoBalances = true): Store {
   const today = new Date()
   const saved = new Map(store.products.filter(({ id }) => !retiredExamples.has(id)).map((product) => [product.id, product]))
   const references = brands.flatMap((brand) => paintCatalog[brand].map((name) => ({
@@ -171,6 +171,10 @@ function withCatalog(store: Store): Store {
   references.forEach((reference, index) => {
     const existing = saved.get(reference.id)
     if (existing && existing.physical !== null) return
+    if (!includeDemoBalances) {
+      if (!existing) saved.set(reference.id, { ...reference, physical: null, provision: null, minimum: null })
+      return
+    }
     const { physical, provision, minimum, zeroAge } = demoBalances[index % demoBalances.length]
     saved.set(reference.id, {
       ...reference, ...existing, physical, provision: existing?.provision ?? provision,
@@ -179,6 +183,10 @@ function withCatalog(store: Store): Store {
     })
   })
   return { ...store, products: [...saved.values()] }
+}
+
+export function createEmptyStore(): Store {
+  return withCatalog({ products: [], deliveries: [], pedidos: [], deliverySamplesVersion: 1 }, false)
 }
 
 export function readStore(): Store {
