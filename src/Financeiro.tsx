@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { FileUp, Plus } from 'lucide-react'
 import { brl, categories, groups, isEntry, monthNow, readImport, summarize, toCents } from './finance'
-import type { Entry } from './finance'
+import type { Entry, FinanceMonth, ReadFinanceMonth } from './finance'
 import { FormActions, Modal } from './ui'
 
 function readLocal(financeKey:string) {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(financeKey) ?? '[]')
     if (!Array.isArray(value)) throw new Error()
-    return { rows:value.filter(isEntry), error:value.some(x=>!isEntry(x)) ? 'Há registros inválidos no armazenamento local.' : '' }
+    return { rows:value.filter((row):row is Entry=>isEntry(row)), error:value.some(x=>!isEntry(x)) ? 'Há registros inválidos no armazenamento local.' : '' }
   } catch {
     return { rows:[] as Entry[], error:'Não foi possível ler os lançamentos salvos neste navegador.' }
   }
@@ -17,7 +17,7 @@ function readLocal(financeKey:string) {
 const statusName = { previsto:'Previsto', pago:'Pago' }
 const labelFor = (e: Pick<Entry,'category'|'label'|'cents'>) => JSON.stringify([e.category,e.label.toLocaleLowerCase('pt-BR'),e.cents])
 
-export function Financeiro({scope}:{scope?:string}) {
+export function Financeiro({scope,readMonth}:{scope?:string;readMonth?:ReadFinanceMonth}) {
   const financeKey = 'estoquecontrol.financeiro.v1.' + (scope ?? 'local')
   const [local,setLocal] = useState(()=>readLocal(financeKey))
   const [month,setMonth] = useState(monthNow)
@@ -26,7 +26,23 @@ export function Financeiro({scope}:{scope?:string}) {
   const [pending,setPending] = useState<ReturnType<typeof readImport>|null>(null)
   const [notice,setNotice] = useState('')
   const [error,setError] = useState('')
-  const rows=local.rows.filter(e=>e.month===month)
+  const [source,setSource] = useState<'nuvem'|'local'>(readMonth?'nuvem':'local')
+  const [version,setVersion] = useState(0)
+  const [remote,setRemote] = useState<{month:string;version:number;data?:FinanceMonth;failed?:boolean}>()
+  const cloud=source==='nuvem'
+  const snapshot=remote?.month===month && remote.version===version ? remote : undefined
+  useEffect(()=>{
+    if (!cloud || !readMonth) return
+    const controller = new AbortController()
+    readMonth(month,controller.signal).then(data=>{
+      if (!controller.signal.aborted) setRemote({month,version,data})
+    }).catch(()=>{
+      if (!controller.signal.aborted) setRemote({month,version,failed:true})
+    })
+    return ()=>controller.abort()
+  },[cloud,month,readMonth,version])
+  const ready=!cloud || snapshot?.data?.autorizado===true
+  const rows=cloud ? snapshot?.data?.lancamentos ?? [] : local.rows.filter(e=>e.month===month)
   const totals=summarize(rows)
   const duplicateCount=pending?.filter(e=>rows.some(r=>labelFor(r)===labelFor(e))).length??0
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'))
@@ -80,17 +96,22 @@ export function Financeiro({scope}:{scope?:string}) {
   return <div className="grid min-w-0 gap-4">
     <section className="panel flex flex-wrap items-end justify-between gap-3 p-4 sm:p-5" aria-label="Controles do financeiro">
       <label className="form-label">Mês de referência<input className="field" type="month" value={month} min="1900-01" max="2099-12" onChange={e=>{if(/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(e.target.value))setMonth(e.target.value)}} /></label>
-      <div className="flex flex-wrap gap-2">
+      {readMonth && <label className="form-label">Origem<select className="field select" value={source} onChange={e=>{setSource(e.target.value==='local'?'local':'nuvem');setVersion(v=>v+1);setNotice('');setError('')}}><option value="nuvem">Supabase</option><option value="local">Neste navegador</option></select></label>}
+      {cloud ? <button type="button" className="button button-secondary" onClick={()=>setVersion(v=>v+1)}>Atualizar financeiro</button> : <div className="flex flex-wrap gap-2">
         <label className="button button-secondary cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600">
           <FileUp size={17} aria-hidden="true" /> Importar CSV <input className="sr-only" type="file" accept=".csv,text/csv" aria-label="Importar CSV" onChange={chooseFile}/>
         </label>
         <button type="button" className="button button-primary" onClick={()=>edit()}><Plus size={17} aria-hidden="true" /> Novo lançamento</button>
-      </div>
-      <p className="basis-full text-xs text-slate-600">Os lançamentos ficam só neste navegador, sem sincronização. Use um dispositivo de confiança.</p>
+      </div>}
+      <p className="basis-full text-xs text-slate-600">{cloud?'Lançamentos do Supabase, somente leitura. Não são misturados aos dados locais.':'Os lançamentos ficam só neste navegador, sem sincronização. Use um dispositivo de confiança.'}</p>
     </section>
-    {local.error && <p className="form-error" role="alert">{local.error}</p>}
+    {!cloud && local.error && <p className="form-error" role="alert">{local.error}</p>}
     {error && !draft && !pending && !removing && <p className="form-error" role="alert">{error}</p>}
     <p className={notice?'text-sm text-slate-600':'sr-only'} role="status">{notice}</p>
+    {cloud && !snapshot && <p role="status" className="panel p-4 text-sm">Consultando o financeiro no Supabase…</p>}
+    {cloud && snapshot?.failed && <p role="alert" className="form-error">Não foi possível carregar os lançamentos. Tente atualizar o financeiro.</p>}
+    {cloud && snapshot?.data?.autorizado===false && <p role="status" className="panel p-4 text-sm">Sua conta não tem acesso aos lançamentos do Supabase.</p>}
+    {ready && <>
     <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-5" aria-label="Resumo do mês">
       {([['Total lançado',totals.total],['Fixas',totals.fixed],['Variáveis',totals.variable],['Valor pago',totals.paid],['Valor previsto',totals.open]] as const).map(([label,value])=>
         <div key={label} className="panel min-w-0 p-3 sm:p-4"><p className="text-sm font-semibold text-slate-600">{label}</p><p className="mt-1 break-words text-lg font-bold tabular-nums sm:text-xl">{brl(value)}</p></div>)}
@@ -111,10 +132,11 @@ export function Financeiro({scope}:{scope?:string}) {
         {[...rows].sort((a,b)=>b.cents-a.cents).map(e=><li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5" key={e.id}>
           <div className="min-w-0 flex-1 basis-[9rem]"><p className="break-words text-sm font-semibold">{e.label}</p><p className="text-xs text-slate-600">{e.category}</p></div>
           <div className="text-right"><p className="text-sm font-bold tabular-nums">{brl(e.cents)}</p><p className="text-xs text-slate-600">{statusName[e.state]}</p></div>
-          <button type="button" className="button button-small button-secondary" onClick={()=>edit(e)} aria-label={'Editar '+e.label}>Editar</button>
+          {!cloud && <button type="button" className="button button-small button-secondary" onClick={()=>edit(e)} aria-label={'Editar '+e.label}>Editar</button>}
         </li>)}
       </ul>}
     </section>
+    </>}
     {draft && <Modal title={draft.cents?'Editar lançamento':'Novo lançamento'} close={()=>{setDraft(null);setError('')}}>
       <form className="grid gap-3" onSubmit={save}>
         <p className="text-xs text-slate-600">Referência: {monthLabel}. O status “Pago” deve ser usado só após confirmar a saída.</p>

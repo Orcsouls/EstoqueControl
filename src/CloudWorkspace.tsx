@@ -6,6 +6,8 @@ import { Cloud, LogOut, RefreshCw } from 'lucide-react'
 import logo from './assets/sao-paulo-tintas.png'
 import { createEmptyStore, readStore } from './model'
 import type { Store } from './model'
+import { decodeFinanceMonth } from './finance'
+import type { ReadFinanceMonth } from './finance'
 import type { ChangeStore, WorkspaceProps } from './workspace'
 
 type CloudRow = { payload: Store | null; revision: number; write_id: string | null }
@@ -174,6 +176,11 @@ function SharedStore({ client, Workspace, signOut, authError, userId }: {
   userId: string
   client: SupabaseClient; Workspace: ComponentType<WorkspaceProps>; signOut: () => Promise<void>; authError: string
 }) {
+  const readFinanceMonth = useCallback<ReadFinanceMonth>(async (month, signal) => {
+    const {data,error}=await client.rpc('estoquecontrol_ler_financeiro', {p_mes:month+'-01'}).abortSignal(signal)
+    if (error) throw new Error('Não foi possível consultar o financeiro.')
+    return decodeFinanceMonth(data,month)
+  },[client])
   const [row, setRow] = useState<CloudRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -302,7 +309,7 @@ function SharedStore({ client, Workspace, signOut, authError, userId }: {
         {recovery}
       </div>}
       <div inert={!!draft || loading}>
-        <Workspace store={draft?.payload ?? row.payload} setStore={setStore} storageNote="Dados compartilhados via Supabase." financeStorageScope={userId}
+        <Workspace store={draft?.payload ?? row.payload} setStore={setStore} storageNote="Dados compartilhados via Supabase." financeStorageScope={userId} readFinanceMonth={readFinanceMonth}
           connectionActions={
             <>
               <span className="demo-pill" role="status"><Cloud size={15} aria-hidden="true" /> {saved ? 'Salvo no Supabase' : 'Supabase conectado'}</span>

@@ -29,7 +29,7 @@ const CloudWorkspace = lazy(() => import('./CloudWorkspace'))
 const cloudUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? ''
 const cloudKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? ''
 
-function App({ store, setStore, storageNote, connectionActions, financeStorageScope }: WorkspaceProps) {
+function App({ store, setStore, storageNote, connectionActions, financeStorageScope, readFinanceMonth }: WorkspaceProps) {
   const [noturno, setNoturno] = useState(() => {
     try {
       const salvo = localStorage.getItem('estoquecontrol.tema')
@@ -229,7 +229,7 @@ function App({ store, setStore, storageNote, connectionActions, financeStorageSc
             </article>
           </section>
           <section id="panel-financeiro" role="tabpanel" aria-labelledby="tab-financeiro" hidden={tab.id !== 'financeiro'}>
-            {tab.id === 'financeiro' && <Financeiro scope={financeStorageScope} />}
+            {tab.id === 'financeiro' && <Financeiro scope={financeStorageScope} readMonth={readFinanceMonth} />}
           </section>
         </main>
       </div>
