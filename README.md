@@ -68,9 +68,9 @@ Exemplo de corpo da requisição:
 }
 ```
 
-- Use um `id` estável e único por produto ou variante. Envie `physical` como número não negativo. `size` e `provision` são opcionais e aceitam `null`.
+- Use um `id` estável e único por produto ou variante. Envie o saldo físico em `physical`, inclusive quando for negativo. `size` e `provision` são opcionais e aceitam `null`.
 - A lista substitui toda a posição de estoque. Envie `[]` apenas quando a origem confirmar uma posição completa vazia. A função recusa dados inválidos e ignora posições repetidas ou mais antigas, com `aplicado: false` na resposta para estas últimas.
-- Os dias sem saldo começam na primeira posição em que o produto aparece zerado. A data é mantida enquanto o mesmo código permanecer com saldo zero.
+- Os dias sem estoque começam na primeira posição em que o produto aparece com saldo zero ou negativo. A data é mantida enquanto o saldo do mesmo código permanecer nessa condição.
 - A migração arquiva o estoque anterior, quando houver, em `estoquecontrol_privado.estoque_anterior`, acessível pela administração do banco. Ela remove somente os produtos da base ativa.
 
 ## Mapa e rotas

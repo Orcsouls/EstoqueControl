@@ -6,7 +6,7 @@ import type { Product, StockStatus } from './model'
 import { FormActions, Modal, SelectField } from './ui'
 
 const groups = {
-  zero: { label: 'Zerados', itemLabel: 'Zerado', icon: OctagonAlert, color: 'bg-rose-50 text-rose-800' },
+  zero: { label: 'Sem estoque', itemLabel: 'Sem estoque', icon: OctagonAlert, color: 'bg-rose-50 text-rose-800' },
   low: { label: 'Abaixo do mínimo com saldo', itemLabel: 'Abaixo do mínimo', icon: TriangleAlert, color: 'bg-amber-50 text-amber-900' },
   minimum: { label: 'No mínimo', itemLabel: 'No mínimo', icon: BellRing, color: 'bg-amber-50 text-amber-900' },
   ok: { label: 'Em dia', itemLabel: 'Em dia', icon: CircleCheck, color: 'bg-emerald-50 text-emerald-800' },
@@ -32,7 +32,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
   const results = products.filter((item) =>
     (!selectedBrand || item.brand === selectedBrand) &&
     (balance === 'all' || (balance === 'available' && item.physical !== null && item.physical > 0) ||
-      (balance === 'unavailable' && item.physical === 0) || (balance === 'unknown' && item.physical === null)) &&
+      (balance === 'unavailable' && item.physical !== null && item.physical <= 0) || (balance === 'unknown' && item.physical === null)) &&
     searchTerms.every((term) => normalizeSearch(`${item.id} ${item.name} ${item.brand} ${item.size ?? ''}`).includes(term)) &&
     (urgency === 'all' || (urgency === 'low' ? deficit(item) > 0 : urgency === stockStatus(item))),
   )
@@ -93,7 +93,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
         <label className="form-label min-w-40 flex-1 sm:flex-none">Urgência
           <SelectField icon={BellRing} value={urgency} onChange={(event) => setUrgency(event.target.value)}>
             <option value="all">Todas as situações</option>
-            <option value="zero">Zerado</option>
+            <option value="zero">Sem estoque</option>
             <option value="low">Abaixo do mínimo</option>
             <option value="minimum">No mínimo</option>
             <option value="ok">Em dia</option>

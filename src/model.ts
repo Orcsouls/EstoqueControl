@@ -69,7 +69,7 @@ type LegacyStore = {
 const storeCalendar = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'America/Fortaleza' })
 
 export function daysWithoutStock(product: Product, today = new Date()) {
-  if (product.physical !== 0 || !product.zeroSince) return null
+  if (product.physical === null || product.physical > 0 || !product.zeroSince) return null
   const days = (Date.parse(storeCalendar.format(today)) - Date.parse(product.zeroSince)) / 86400000
   return Number.isFinite(days) ? Math.max(0, days) : null
 }
@@ -80,7 +80,7 @@ export function deficit(product: Product) {
 }
 
 export function stockStatus(product: Product): StockStatus {
-  if (product.physical === 0) return 'zero'
+  if (product.physical !== null && product.physical <= 0) return 'zero'
   if (product.physical === null || product.minimum === null) return 'unreported'
   if (deficit(product) > 0) return 'low'
   return product.physical === product.minimum ? 'minimum' : 'ok'

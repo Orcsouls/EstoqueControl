@@ -3,6 +3,13 @@ import { pathToFileURL } from 'node:url'
 const defaultInfoApi = 'https://info-api.infobrasilsistemas.com.br'
 const pageSize = 100
 
+function retryDelay(header, attempt) {
+  const seconds = Number(header)
+  if (header && Number.isFinite(seconds)) return Math.max(1, seconds) * 1000
+  const date = Date.parse(header ?? '')
+  return Number.isFinite(date) ? Math.max(1000, date - Date.now()) : 60_000 * (attempt + 1)
+}
+
 function serviceUrl(value, label) {
   const url = new URL(value)
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
@@ -18,13 +25,21 @@ function required(env, name) {
 }
 
 async function requestJson(fetcher, base, path, { method = 'GET', headers, body } = {}) {
-  const response = await fetcher(base + path, {
+  const options = {
     method,
     headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...headers },
     body: body && JSON.stringify(body),
     redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
-  })
+  }
+  let response
+  for (let attempt = 0; ; attempt++) {
+    response = await fetcher(base + path, { ...options, signal: AbortSignal.timeout(30_000) })
+    if (response.status !== 429 || method !== 'GET' || attempt >= 3) break
+    const delay = retryDelay(response.headers.get('retry-after'), attempt)
+    if (delay > 900_000) break
+    await response.body?.cancel()
+    await new Promise((resolve) => setTimeout(resolve, delay))
+  }
   if (!response.ok) {
     await response.body?.cancel()
     const error = new Error(`${method} ${path.split('?')[0]} retornou HTTP ${response.status}.`)
@@ -62,7 +77,7 @@ function mapProduct(row) {
   const name = typeof row?.PRO_DESCRICAO === 'string' ? row.PRO_DESCRICAO.trim() : ''
   const balance = row?.EST_ATUAL
   const physical = typeof balance === 'string' && balance.trim() ? Number(balance) : balance
-  if (!id || !name || !Number.isFinite(physical) || physical < 0 || physical > Number.MAX_SAFE_INTEGER) {
+  if (!id || !name || !Number.isFinite(physical) || Math.abs(physical) > Number.MAX_SAFE_INTEGER) {
     throw new Error('Há produto sem código, descrição ou saldo físico válido em EST_ATUAL.')
   }
   const brand = typeof row.MAR_DESCRICAO === 'string' ? row.MAR_DESCRICAO.trim() : ''
