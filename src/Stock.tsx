@@ -13,17 +13,27 @@ const groups = {
   unreported: { label: 'Sem dados para alerta', itemLabel: 'Sem dados para alerta', icon: PackageSearch, color: 'bg-slate-100 text-slate-700' },
 } satisfies Record<StockStatus, { label: string; itemLabel: string; icon: typeof BellRing; color: string }>
 
+function normalizeSearch(text: string) {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR')
+}
+
 export function Stock({ products, setMinimum, openIntegrations }: {
   products: Product[]; setMinimum: (id: string, minimum: number) => void; openIntegrations: () => void
 }) {
   const [brand, setBrand] = useState('')
+  const [search, setSearch] = useState('')
+  const [balance, setBalance] = useState('all')
   const [urgency, setUrgency] = useState('all')
   const [listByBrand, setListByBrand] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
   const brands = [...new Set(products.map((item) => item.brand))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   const selectedBrand = brands.includes(brand) ? brand : ''
+  const searchTerms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean)
   const results = products.filter((item) =>
     (!selectedBrand || item.brand === selectedBrand) &&
+    (balance === 'all' || (balance === 'available' && item.physical !== null && item.physical > 0) ||
+      (balance === 'unavailable' && item.physical === 0) || (balance === 'unknown' && item.physical === null)) &&
+    searchTerms.every((term) => normalizeSearch(`${item.id} ${item.name} ${item.brand} ${item.size ?? ''}`).includes(term)) &&
     (urgency === 'all' || (urgency === 'low' ? deficit(item) > 0 : urgency === stockStatus(item))),
   )
   const sections = listByBrand
@@ -63,10 +73,21 @@ export function Stock({ products, setMinimum, openIntegrations }: {
   return (
     <>
       <div className="panel mb-4 flex flex-wrap items-end gap-3 p-4">
+        <label className="form-label min-w-48 flex-1">Buscar produto
+          <input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome ou código do ERP" />
+        </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Marca
           <SelectField icon={Tag} value={selectedBrand} onChange={(event) => setBrand(event.target.value)}>
             <option value="">Todas as marcas</option>
             {brands.map((name) => <option key={name} value={name}>{name}</option>)}
+          </SelectField>
+        </label>
+        <label className="form-label min-w-40 flex-1 sm:flex-none">Saldo físico
+          <SelectField icon={PackageSearch} value={balance} onChange={(event) => setBalance(event.target.value)}>
+            <option value="all">Todos os saldos</option>
+            <option value="available">Com estoque</option>
+            <option value="unavailable">Sem estoque</option>
+            <option value="unknown">Saldo não informado</option>
           </SelectField>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Urgência
@@ -103,7 +124,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
                     <li key={item.id} className="flex items-start justify-between gap-2 p-3 sm:p-4">
                       <div className="min-w-0">
                         <p className="font-semibold">{item.name}{item.size && ` · ${item.size}`}</p>
-                        {!listByBrand && <p className="text-xs text-slate-600">{item.brand}</p>}
+                      <p className="text-xs text-slate-600">{!listByBrand && `${item.brand} · `}Código {item.id}</p>
                         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600">
                           <span>Físico <strong>{item.physical ?? '—'}</strong></span><span>Provisão <strong>{item.provision ?? '—'}</strong></span>
                           <span>Mínimo <strong>{item.minimum ?? '—'}</strong></span>{missing > 0 && <span>Faltam <strong>{missing} un.</strong></span>}
@@ -119,7 +140,15 @@ export function Stock({ products, setMinimum, openIntegrations }: {
             </article>
           )
         })}
-        {!results.length && <p className="panel p-4 text-sm text-slate-600">Nenhum produto corresponde aos filtros.</p>}
+        {!results.length && <div className="panel grid justify-items-start gap-3 p-4 text-sm text-slate-600">
+          <p>Nenhum produto corresponde aos filtros.</p>
+          <button type="button" className="button button-secondary" onClick={() => {
+            setSearch('')
+            setBrand('')
+            setBalance('all')
+            setUrgency('all')
+          }}>Limpar filtros</button>
+        </div>}
       </div>
       {editing && <Modal title="Ajustar estoque mínimo" close={close}>
         <form className="grid gap-4" onSubmit={saveMinimum}>
