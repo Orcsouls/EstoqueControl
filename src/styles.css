@@ -74,6 +74,10 @@
   .dashboard-grid { @apply grid min-w-0 items-start gap-4; }
   .panel { @apply rounded-xl border border-line bg-surface shadow-[0_2px_5px_#19164a06]; }
   .work-grid { @apply grid items-start gap-4 md:grid-cols-2; }
+  .stock-results { max-height: clamp(22rem, 57dvh, 52rem); overflow-y: auto; scrollbar-gutter: stable; }
+  .stock-scroll { max-height: clamp(16rem, 44dvh, 36rem); overflow-y: auto; scrollbar-gutter: stable; }
+  .stock-results .work-grid > :only-child { grid-column: 1 / -1; }
+  .stock-results summary:hover { background: var(--color-canvas); }
   .group-header { @apply flex items-center justify-between gap-2 px-3 py-3 sm:px-4; }
   .group-header h2 { @apply flex items-center gap-2 text-sm font-bold sm:text-base; }
   .group-header svg { @apply shrink-0; }

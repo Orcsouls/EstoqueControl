@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { classifyStock, normalizeSearch, stockBrands as brands } from './stockLines'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { BellRing, CircleCheck, Clock3, LayoutGrid, OctagonAlert, PackageSearch, Pencil, Tag, TriangleAlert } from 'lucide-react'
 import { daysWithoutStock, deficit, stockStatus } from './model'
@@ -13,9 +14,6 @@ const groups = {
   unreported: { label: 'Sem dados para alerta', itemLabel: 'Sem dados para alerta', icon: PackageSearch, color: 'bg-slate-100 text-slate-700' },
 } satisfies Record<StockStatus, { label: string; itemLabel: string; icon: typeof BellRing; color: string }>
 
-function normalizeSearch(text: string) {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR')
-}
 
 export function Stock({ products, setMinimum, openIntegrations }: {
   products: Product[]; setMinimum: (id: string, minimum: number) => void; openIntegrations: () => void
@@ -24,18 +22,32 @@ export function Stock({ products, setMinimum, openIntegrations }: {
   const [search, setSearch] = useState('')
   const [balance, setBalance] = useState('all')
   const [urgency, setUrgency] = useState('all')
-  const [listByBrand, setListByBrand] = useState(false)
+  const [view, setView] = useState('brand')
+  const [line, setLine] = useState('')
+  const listByBrand = view === 'brand'
   const [editing, setEditing] = useState<Product | null>(null)
-  const brands = [...new Set(products.map((item) => item.brand))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const selectedBrand = brands.includes(brand) ? brand : ''
+  const catalog = useMemo(() => classifyStock(products), [products])
+  const currentBrand = catalog.filter(item => !brand || item.brand === brand)
+  const lines = [...new Set(currentBrand.map(item => item.line))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const selectedLine = lines.includes(line) ? line : ''
   const searchTerms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean)
-  const results = products.filter((item) =>
-    (!selectedBrand || item.brand === selectedBrand) &&
+  const results = currentBrand.filter((item) =>
+    (!selectedLine || item.line === selectedLine) &&
     (balance === 'all' || (balance === 'available' && item.physical !== null && item.physical > 0) ||
       (balance === 'unavailable' && item.physical !== null && item.physical <= 0) || (balance === 'unknown' && item.physical === null)) &&
-    searchTerms.every((term) => normalizeSearch(`${item.id} ${item.name} ${item.brand} ${item.size ?? ''}`).includes(term)) &&
+    searchTerms.every(term => item.searchText.includes(term)) &&
     (urgency === 'all' || (urgency === 'low' ? deficit(item) > 0 : urgency === stockStatus(item))),
   )
+  const byColor = new Map<string, typeof results>()
+  if (view === 'color') {
+    for (const item of results) {
+      const label = [item.brand, item.line, item.color].join(' · ')
+      const key = item.color === item.name ? label + ' · ' + item.id : normalizeSearch(label)
+      const variants = byColor.get(key)
+      if (variants) variants.push(item)
+      else byColor.set(key, [item])
+    }
+  }
   const sections = listByBrand
     ? brands.map((name) => ({
         key: name,
@@ -77,9 +89,21 @@ export function Stock({ products, setMinimum, openIntegrations }: {
           <input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome ou código do ERP" />
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Marca
-          <SelectField icon={Tag} value={selectedBrand} onChange={(event) => setBrand(event.target.value)}>
+          <SelectField icon={Tag} value={brand} onChange={(event) => {
+            setBrand(event.target.value)
+            setLine('')
+          }}>
             <option value="">Todas as marcas</option>
             {brands.map((name) => <option key={name} value={name}>{name}</option>)}
+          </SelectField>
+        </label>
+        <label className="form-label min-w-40 flex-1">Linha
+          <SelectField icon={Tag} value={selectedLine} onChange={(event) => {
+            setLine(event.target.value)
+            if (event.target.value) setView('color')
+          }}>
+            <option value="">Todas as linhas</option>
+            {lines.map(name => <option key={name} value={name}>{name}</option>)}
           </SelectField>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Saldo físico
@@ -101,20 +125,44 @@ export function Stock({ products, setMinimum, openIntegrations }: {
           </SelectField>
         </label>
         <label className="form-label min-w-40 flex-1 sm:flex-none">Visualização
-          <SelectField icon={LayoutGrid} value={listByBrand ? 'brand' : 'urgency'} onChange={(event) => setListByBrand(event.target.value === 'brand')}>
+          <SelectField icon={LayoutGrid} value={view} onChange={(event) => setView(event.target.value)}>
             <option value="urgency">Por urgência</option>
             <option value="brand">Lista por marca</option>
+            <option value="color">Cores por linha</option>
           </SelectField>
         </label>
         <p role="status" className="text-sm text-slate-600 sm:ml-auto sm:pb-2">{results.length} {results.length === 1 ? 'produto' : 'produtos'} · {results.filter((item) => deficit(item) > 0).length} abaixo do mínimo</p>
       </div>
-      <div className={listByBrand ? 'grid gap-4' : 'work-grid'}>
-        {sections.map(({ key, label, icon: Icon, color, items }) => {
+      <div className="stock-results" key={[brand, selectedLine, view, balance, urgency, search].join('|')}>
+        {view === 'color' && results.length > 0 && <div className="panel overflow-hidden">
+          <div className="group-header bg-brand-50 text-brand-800"><h2>Cor ou base</h2><span>Saldo físico</span></div>
+          <div className="stock-scroll divide-y divide-line" role="region" aria-label="Cores por linha" tabIndex={0}>
+            {[...byColor.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([key, variants]) => {
+              const first = variants[0]
+              const total = variants.every(item => item.physical !== null)
+                ? variants.reduce((sum, item) => sum + (item.physical ?? 0), 0) : null
+              return <details key={key}>
+                <summary className="cursor-pointer px-4 py-3 text-sm">
+                  <strong className="float-right ml-2 tabular-nums">{total?.toLocaleString('pt-BR') ?? '—'} un.</strong>
+                  <strong>{first.color}</strong>
+                  <span className="ml-2 text-xs text-slate-600">{first.brand} · {first.line} · {variants.length} {variants.length === 1 ? 'produto' : 'produtos'}</span>
+                </summary>
+                {variants.map(item => <div key={item.id} className="flex items-center gap-3 border-t border-line px-4 py-2 text-sm">
+                  <div className="flex-1">{item.name}<p className="text-xs text-slate-600">Código {item.id} · Mínimo {item.minimum ?? '—'} · {groups[stockStatus(item)].itemLabel}</p></div>
+                  <strong>{item.physical ?? '—'} un.</strong>
+                  <button type="button" className="icon-button" aria-label={`Ajustar mínimo de ${item.name}`} onClick={() => setEditing(item)}><Pencil size={15} /></button>
+                </div>)}
+              </details>
+            })}
+          </div>
+        </div>}
+        <div className="work-grid">
+        {view !== 'color' && sections.map(({ key, label, icon: Icon, color, items }) => {
           if (!items.length) return null
           return (
             <article className="panel min-w-0 overflow-hidden" key={key}>
               <header className={`group-header ${color}`}><h2><Icon size={17} aria-hidden="true" />{label}</h2><span>{items.length}</span></header>
-              <ul className="divide-y divide-line">
+              <ul className="stock-scroll divide-y divide-line" tabIndex={0} aria-label={label}>
                 {items.map((item) => {
                   const days = daysWithoutStock(item)
                   const missing = deficit(item)
@@ -140,9 +188,11 @@ export function Stock({ products, setMinimum, openIntegrations }: {
             </article>
           )
         })}
+        </div>
         {!results.length && <div className="panel grid justify-items-start gap-3 p-4 text-sm text-slate-600">
           <p>Nenhum produto corresponde aos filtros.</p>
           <button type="button" className="button button-secondary" onClick={() => {
+            setLine('')
             setSearch('')
             setBrand('')
             setBalance('all')
