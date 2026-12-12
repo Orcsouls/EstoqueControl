@@ -24,15 +24,18 @@ export function Stock({ products, setMinimum, openIntegrations }: {
   const [urgency, setUrgency] = useState('all')
   const [view, setView] = useState('brand')
   const [line, setLine] = useState('')
+  const [volume, setVolume] = useState('')
   const listByBrand = view === 'brand'
   const [editing, setEditing] = useState<Product | null>(null)
   const catalog = useMemo(() => classifyStock(products), [products])
   const currentBrand = catalog.filter(item => !brand || item.brand === brand)
   const lines = [...new Set(currentBrand.map(item => item.line))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   const selectedLine = lines.includes(line) ? line : ''
+  const enamel = selectedLine.startsWith('Esmalte ')
   const searchTerms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean)
   const results = currentBrand.filter((item) =>
     (!selectedLine || item.line === selectedLine) &&
+    (!enamel || !volume || item.volume === volume) &&
     (balance === 'all' || (balance === 'available' && item.physical !== null && item.physical > 0) ||
       (balance === 'unavailable' && item.physical !== null && item.physical <= 0) || (balance === 'unknown' && item.physical === null)) &&
     searchTerms.every(term => item.searchText.includes(term)) &&
@@ -92,6 +95,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
           <SelectField icon={Tag} value={brand} onChange={(event) => {
             setBrand(event.target.value)
             setLine('')
+            setVolume('')
           }}>
             <option value="">Todas as marcas</option>
             {brands.map((name) => <option key={name} value={name}>{name}</option>)}
@@ -100,12 +104,20 @@ export function Stock({ products, setMinimum, openIntegrations }: {
         <label className="form-label min-w-40 flex-1">Linha
           <SelectField icon={Tag} value={selectedLine} onChange={(event) => {
             setLine(event.target.value)
+            setVolume('')
             if (event.target.value) setView('color')
           }}>
             <option value="">Todas as linhas</option>
             {lines.map(name => <option key={name} value={name}>{name}</option>)}
           </SelectField>
         </label>
+        {enamel && <label className="form-label min-w-40 flex-1 sm:flex-none">Embalagem
+          <SelectField icon={PackageSearch} value={volume} onChange={event => setVolume(event.target.value)}>
+            <option value="">Todas</option>
+            <option value="750 ml">750 ml</option>
+            <option value="3 L">3 L</option>
+          </SelectField>
+        </label>}
         <label className="form-label min-w-40 flex-1 sm:flex-none">Saldo físico
           <SelectField icon={PackageSearch} value={balance} onChange={(event) => setBalance(event.target.value)}>
             <option value="all">Todos os saldos</option>
@@ -133,7 +145,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
         </label>
         <p role="status" className="text-sm text-slate-600 sm:ml-auto sm:pb-2">{results.length} {results.length === 1 ? 'produto' : 'produtos'} · {results.filter((item) => deficit(item) > 0).length} abaixo do mínimo</p>
       </div>
-      <div className="stock-results" key={[brand, selectedLine, view, balance, urgency, search].join('|')}>
+      <div className="stock-results" key={[brand, selectedLine, volume, view, balance, urgency, search].join('|')}>
         {view === 'color' && results.length > 0 && <div className="panel overflow-hidden">
           <div className="group-header bg-brand-50 text-brand-800"><h2>Cor ou base</h2><span>Saldo físico</span></div>
           <div className="stock-scroll divide-y divide-line" role="region" aria-label="Cores por linha" tabIndex={0}>
@@ -193,6 +205,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
           <p>Nenhum produto corresponde aos filtros.</p>
           <button type="button" className="button button-secondary" onClick={() => {
             setLine('')
+            setVolume('')
             setSearch('')
             setBrand('')
             setBalance('all')

@@ -74,8 +74,26 @@
   .dashboard-grid { @apply grid min-w-0 items-start gap-4; }
   .panel { @apply rounded-xl border border-line bg-surface shadow-[0_2px_5px_#19164a06]; }
   .work-grid { @apply grid items-start gap-4 md:grid-cols-2; }
-  .stock-results { max-height: clamp(22rem, 57dvh, 52rem); overflow-y: auto; scrollbar-gutter: stable; }
-  .stock-scroll { max-height: clamp(16rem, 44dvh, 36rem); overflow-y: auto; scrollbar-gutter: stable; }
+  .page:has(#panel-estoque:not([hidden])) { max-width: none; width: 100%; padding-block: 1rem; }
+  .page:has(#panel-estoque:not([hidden])) .page-heading { margin-bottom: 1rem; }
+  .stock-results { height: 80dvh; overflow-y: auto; container-type: size; }
+  .stock-scroll { max-height: calc(100cqh - 3.25rem); overflow-y: auto; scrollbar-gutter: stable; }
+  @media (min-width: 64rem) and (min-height: 40rem) {
+    .workspace:has(#panel-estoque:not([hidden])) {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow-y: auto;
+    }
+    .page:has(#panel-estoque:not([hidden])), #panel-estoque:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+    .stock-results { flex: 1; min-height: 14rem; height: auto; }
+    .sidebar:has(#tab-estoque[aria-selected="true"]) { max-height: 100dvh; overflow-y: auto; }
+  }
   .stock-results .work-grid > :only-child { grid-column: 1 / -1; }
   .stock-results summary:hover { background: var(--color-canvas); }
   .group-header { @apply flex items-center justify-between gap-2 px-3 py-3 sm:px-4; }
