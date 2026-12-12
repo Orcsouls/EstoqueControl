@@ -50,6 +50,19 @@ export function normalizeSearch(text: string) {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleUpperCase('pt-BR')
 }
 
+function packageSize(size: string, name: string, line: string) {
+  const pattern = /(\d+(?:[,.]\d+)?)\s*(ML|LT|L|KGS?|G)\b/i
+  const match = size.match(pattern) ?? name.match(pattern)
+    ?? (line === 'Rendmais' ? name.match(/\b(3[,.]6)\b/) : null)
+  if (!match) return ''
+  const amount = Number(match[1].replace(',', '.'))
+  const unit = match[2]?.toUpperCase() ?? 'L'
+  if (unit === 'KG' || unit === 'KGS' || unit === 'G')
+    return amount.toLocaleString('pt-BR') + (unit === 'G' ? ' g' : ' kg')
+  const liters = unit === 'ML' ? amount / 1000 : amount
+  return liters < 1 ? (liters * 1000).toLocaleString('pt-BR') + ' ml' : liters.toLocaleString('pt-BR') + ' L'
+}
+
 export function classifyStock(products: Product[]) {
   return products.flatMap(product => {
     const brand = stockBrands.find(name => name.toUpperCase() === product.brand.trim().toUpperCase())
@@ -64,12 +77,8 @@ export function classifyStock(products: Product[]) {
     const inStock = product.physical !== null && product.physical > 0
     if (line.includes('Ponta de estoque') && !inStock) return []
     if (line === 'Extralatex' && !inStock && !/\bBASE\b/.test(normalized)) return []
-    let volume = ''
-    if (line.startsWith('Esmalte ')) {
-      if (/\b(?:750\s*ML|0[,.]750?\s*L)\b/.test(normalized)) volume = '750 ml'
-      else if (/(?:^|[^\d,])3(?:[,.]0+)?\s*L\b/.test(normalized)) volume = '3 L'
-      else return []
-    }
+    const volume = packageSize(product.size ?? '', name, line)
+    if (line.startsWith('Esmalte ') && !['750 ml', '3 L'].includes(volume)) return []
     const prefix = match?.[1].exec(normalized)
     const suffix = prefix ? name.slice(prefix.index + prefix[0].length) : ''
     const base = normalized.match(/\bBASE\s*\(?([A-Z]+[0-9]?(?:\/[A-Z])?)\)?\b/)

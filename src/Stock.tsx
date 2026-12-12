@@ -22,7 +22,7 @@ export function Stock({ products, setMinimum, openIntegrations }: {
   const [search, setSearch] = useState('')
   const [balance, setBalance] = useState('all')
   const [urgency, setUrgency] = useState('all')
-  const [view, setView] = useState('brand')
+  const [view, setView] = useState('color')
   const [line, setLine] = useState('')
   const [volume, setVolume] = useState('')
   const listByBrand = view === 'brand'
@@ -41,14 +41,13 @@ export function Stock({ products, setMinimum, openIntegrations }: {
     searchTerms.every(term => item.searchText.includes(term)) &&
     (urgency === 'all' || (urgency === 'low' ? deficit(item) > 0 : urgency === stockStatus(item))),
   )
-  const byColor = new Map<string, typeof results>()
+  const byPackage = new Map<string, typeof results>()
   if (view === 'color') {
     for (const item of results) {
-      const label = [item.brand, item.line, item.color].join(' · ')
-      const key = item.color === item.name ? label + ' · ' + item.id : normalizeSearch(label)
-      const variants = byColor.get(key)
+      const key = [item.line, item.brand, item.volume || '· Embalagem não informada'].join(' ')
+      const variants = byPackage.get(key)
       if (variants) variants.push(item)
-      else byColor.set(key, [item])
+      else byPackage.set(key, [item])
     }
   }
   const sections = listByBrand
@@ -147,20 +146,20 @@ export function Stock({ products, setMinimum, openIntegrations }: {
       </div>
       <div className="stock-results" key={[brand, selectedLine, volume, view, balance, urgency, search].join('|')}>
         {view === 'color' && results.length > 0 && <div className="panel overflow-hidden">
-          <div className="group-header bg-brand-50 text-brand-800"><h2>Cor ou base</h2><span>Saldo físico</span></div>
+          <div className="group-header bg-brand-50 text-brand-800"><h2>Linha e embalagem</h2><span>Saldo físico</span></div>
           <div className="stock-scroll divide-y divide-line" role="region" aria-label="Cores por linha" tabIndex={0}>
-            {[...byColor.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([key, variants]) => {
-              const first = variants[0]
+            {[...byPackage.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([key, variants]) => {
+              variants.sort((a, b) => a.color.localeCompare(b.color, 'pt-BR'))
               const total = variants.every(item => item.physical !== null)
                 ? variants.reduce((sum, item) => sum + (item.physical ?? 0), 0) : null
               return <details key={key}>
                 <summary className="cursor-pointer px-4 py-3 text-sm">
                   <strong className="float-right ml-2 tabular-nums">{total?.toLocaleString('pt-BR') ?? '—'} un.</strong>
-                  <strong>{first.color}</strong>
-                  <span className="ml-2 text-xs text-slate-600">{first.brand} · {first.line} · {variants.length} {variants.length === 1 ? 'produto' : 'produtos'}</span>
+                  <strong>{key}</strong>
+                  <span className="ml-2 text-xs text-slate-600">{variants.length} {variants.length === 1 ? 'produto' : 'produtos'}</span>
                 </summary>
                 {variants.map(item => <div key={item.id} className="flex items-center gap-3 border-t border-line px-4 py-2 text-sm">
-                  <div className="flex-1">{item.name}<p className="text-xs text-slate-600">Código {item.id} · Mínimo {item.minimum ?? '—'} · {groups[stockStatus(item)].itemLabel}</p></div>
+                  <div className="min-w-0 flex-1"><strong>{item.color}</strong>{item.color !== item.name && <p className="text-xs text-slate-600">{item.name}</p>}<p className="text-xs text-slate-600">Código {item.id} · Mínimo {item.minimum ?? '—'} · {groups[stockStatus(item)].itemLabel}</p></div>
                   <strong>{item.physical ?? '—'} un.</strong>
                   <button type="button" className="icon-button" aria-label={`Ajustar mínimo de ${item.name}`} onClick={() => setEditing(item)}><Pencil size={15} /></button>
                 </div>)}
