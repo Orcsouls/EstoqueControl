@@ -76,23 +76,27 @@
   .work-grid { @apply grid items-start gap-4 md:grid-cols-2; }
   .page:has(#panel-estoque:not([hidden])) { max-width: none; width: 100%; padding-block: 1rem; }
   .page:has(#panel-estoque:not([hidden])) .page-heading { margin-bottom: 1rem; }
-  .stock-results { height: 80dvh; overflow-y: auto; container-type: size; }
-  .stock-scroll { max-height: calc(100cqh - 3.25rem); overflow-y: auto; scrollbar-gutter: stable; }
-  @media (min-width: 64rem) and (min-height: 40rem) {
-    .workspace:has(#panel-estoque:not([hidden])) {
-      display: flex;
-      flex-direction: column;
+  .stock-results .panel { container-type: inline-size; }
+  .stock-scroll { max-height: calc(100dvh - 5rem); overflow-y: auto; scrollbar-gutter: stable; }
+  .stock-results .group-header { min-height: 3rem; }
+  .stock-amounts { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600; }
+  [data-theme="dark"] .stock-results .bg-slate-100 { background: #31394c; }
+  @media (min-width: 64rem) {
+    .sidebar:has(#tab-estoque[aria-selected="true"]) {
+      position: sticky;
+      top: 0;
       height: 100dvh;
       overflow-y: auto;
     }
-    .page:has(#panel-estoque:not([hidden])), #panel-estoque:not([hidden]) {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-height: 0;
-    }
-    .stock-results { flex: 1; min-height: 14rem; height: auto; }
-    .sidebar:has(#tab-estoque[aria-selected="true"]) { max-height: 100dvh; overflow-y: auto; }
+  }
+  @container (min-width: 48rem) {
+    .stock-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 32%) 13rem; align-items: center; gap: 1rem; }
+    .stock-amounts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; font-variant-numeric: tabular-nums; }
+    .stock-amounts strong { display: block; color: var(--color-ink); font-size: 1rem; }
+    .stock-amounts .shortfall { grid-column: 1 / -1; }
+    .stock-amounts .shortfall strong { display: inline; font-size: inherit; }
+    .stock-status { display: grid; justify-items: start; gap: .35rem; }
+    .stock-status > * { margin-top: 0; }
   }
   .stock-results .work-grid > :only-child { grid-column: 1 / -1; }
   .stock-results summary:hover { background: var(--color-canvas); }

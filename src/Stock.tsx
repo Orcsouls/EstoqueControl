@@ -181,18 +181,20 @@ export function Stock({ products, setMinimum, openIntegrations }: {
                   const status = stockStatus(item)
                   const { icon: StatusIcon, itemLabel, color: statusColor } = groups[status]
                   return (
-                    <li key={item.id} className="flex items-start justify-between gap-2 p-3 sm:p-4">
+                    <li key={item.id} className="stock-row relative p-3 pr-15 sm:py-4 sm:pl-4">
                       <div className="min-w-0">
                         <p className="font-semibold">{item.name}{item.size && ` · ${item.size}`}</p>
-                      <p className="text-xs text-slate-600">{!listByBrand && `${item.brand} · `}Código {item.id}</p>
-                        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600">
+                        <p className="text-xs text-slate-600">{!listByBrand && `${item.brand} · `}Código {item.id}</p>
+                      </div>
+                        <p className="stock-amounts">
                           <span>Físico <strong>{item.physical ?? '—'}</strong></span><span>Provisão <strong>{item.provision ?? '—'}</strong></span>
-                          <span>Mínimo <strong>{item.minimum ?? '—'}</strong></span>{missing > 0 && <span>Faltam <strong>{missing} un.</strong></span>}
+                          <span>Mínimo <strong>{item.minimum ?? '—'}</strong></span>{missing > 0 && <span className="shortfall">Faltam <strong>{missing} un.</strong></span>}
                         </p>
+                      <div className="stock-status">
                         {status === 'zero' && <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-800"><Clock3 size={14} aria-hidden="true" />{days === null ? 'Data em que zerou indisponível' : `${days} ${days === 1 ? 'dia' : 'dias'} sem estoque`}</p>}
                         {listByBrand && <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold ${statusColor}`}><StatusIcon size={14} className="shrink-0" aria-hidden="true" />{itemLabel}</span>}
                       </div>
-                      <button type="button" className="icon-button" aria-label={`Ajustar mínimo de ${item.name} (${item.brand})`} onClick={() => setEditing(item)}><Pencil size={15} aria-hidden="true" /></button>
+                      <button type="button" className="icon-button absolute right-3 top-3" aria-label={`Ajustar mínimo de ${item.name} (${item.brand})`} onClick={() => setEditing(item)}><Pencil size={15} aria-hidden="true" /></button>
                     </li>
                   )
                 })}
