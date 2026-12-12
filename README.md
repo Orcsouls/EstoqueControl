@@ -80,3 +80,10 @@ Para ativar o mapa, informe um token público (`pk.`) da [conta Mapbox](https://
 As rotas partem da Rua Noé Viana, 839, em Cascavel - CE. A posição da sede vem do [Cadastro Nacional de Endereços do IBGE](https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/Arquivos_CNEFE/CSV/Municipio/23_CE/), registro do estabelecimento São Paulo Tintas.
 
 Para incluir uma nova entrega no cálculo, selecione-a no mapa e marque o destino. A Directions API traça as paradas separadas ou em rota de cada veículo. Se o traçado falhar, a Matrix API tenta estimar os tempos diretos da sede. As duas consultas usam o perfil viário do Mapbox, inclusive para a Moto.
+
+
+## Financeiro
+
+Selecione o mês na aba **Financeiro**. Use **Novo lançamento** ou importe um CSV UTF-8 com o cabeçalho `categoria;descricao;valor`. Exemplo fictício: `Internet;Internet da loja;100,00`. Use o nome de categoria do formulário. A importação exige revisão, marca os itens como previstos e ignora lançamentos idênticos no mesmo mês.
+
+Os lançamentos financeiros ficam no navegador, separados pela conta quando autenticado, sem sincronização ou apuração fiscal. Use um dispositivo de confiança. O projeto não inclui valores reais.

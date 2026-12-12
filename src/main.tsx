@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plug, Plus, Sun, Truck, X } from 'lucide-react'
+import { BellRing, CheckCircle2, ChevronRight, FlaskConical, Moon, Plug, Plus, Sun, Truck, Wallet, X } from 'lucide-react'
 import logo from './assets/sao-paulo-tintas.png'
 import { Tintometria } from './Tintometria'
 import { Orcamento, SeletorPedido } from './Orcamentos'
@@ -9,6 +9,7 @@ import type { Mistura, Pedido, Receita, Resultado } from './pedidos'
 import { ReceiptText } from 'lucide-react'
 import { Stock } from './Stock'
 import { Deliveries } from './Deliveries'
+import { Financeiro } from './Financeiro'
 import type { UpdateDelivery } from './Deliveries'
 import { nextId, readStore, storeKey } from './model'
 import type { DeliveryDraft } from './model'
@@ -21,13 +22,14 @@ const tabs = [
   { id: 'tintometria', label: 'Tintometria', title: 'Orçamento tintométrico', subtitle: 'Simulador local com receitas e preços fictícios.', icon: FlaskConical },
   { id: 'orcamentos', label: 'Orçamentos', title: 'Orçamentos e pedidos', subtitle: '', icon: ReceiptText },
   { id: 'integracoes', label: 'Integrações', title: 'Integrações', subtitle: '', icon: Plug },
+  { id: 'financeiro', label: 'Financeiro', title: 'Painel financeiro', subtitle: 'Acompanhe as despesas fixas e variáveis por mês.', icon: Wallet },
 ] as const
 
 const CloudWorkspace = lazy(() => import('./CloudWorkspace'))
 const cloudUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? ''
 const cloudKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? ''
 
-function App({ store, setStore, storageNote, connectionActions }: WorkspaceProps) {
+function App({ store, setStore, storageNote, connectionActions, financeStorageScope }: WorkspaceProps) {
   const [noturno, setNoturno] = useState(() => {
     try {
       const salvo = localStorage.getItem('estoquecontrol.tema')
@@ -225,6 +227,9 @@ function App({ store, setStore, storageNote, connectionActions }: WorkspaceProps
                 })}</time> · {store.products.length} {store.products.length === 1 ? 'produto' : 'produtos'}
               </p>}
             </article>
+          </section>
+          <section id="panel-financeiro" role="tabpanel" aria-labelledby="tab-financeiro" hidden={tab.id !== 'financeiro'}>
+            {tab.id === 'financeiro' && <Financeiro scope={financeStorageScope} />}
           </section>
         </main>
       </div>

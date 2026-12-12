@@ -8,4 +8,5 @@ export type WorkspaceProps = {
   setStore: ChangeStore
   storageNote: string
   connectionActions?: ReactNode
+  financeStorageScope?: string
 }

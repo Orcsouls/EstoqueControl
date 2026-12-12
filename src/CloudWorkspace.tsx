@@ -151,7 +151,7 @@ function AuthenticatedWorkspace({ client, Workspace }: { client: SupabaseClient;
       <button className="button button-primary disabled:opacity-50" disabled={working} type="submit">{working ? 'Salvando…' : 'Salvar senha'}</button>
     </form>
   </Gate>
-  if (session) return <SharedStore key={session.user.id} client={client} Workspace={Workspace} signOut={signOut} authError={authError} />
+  if (session) return <SharedStore key={session.user.id} userId={session.user.id} client={client} Workspace={Workspace} signOut={signOut} authError={authError} />
   return <Gate title={recovering ? 'Redefinir senha' : 'Entrar no EstoqueControl'}>
     <form className="grid gap-4" onSubmit={submitLogin}>
       <label className="form-label">E-mail<input className="field" type="email" name="email" autoComplete="username" required /></label>
@@ -170,7 +170,8 @@ function AuthenticatedWorkspace({ client, Workspace }: { client: SupabaseClient;
   </Gate>
 }
 
-function SharedStore({ client, Workspace, signOut, authError }: {
+function SharedStore({ client, Workspace, signOut, authError, userId }: {
+  userId: string
   client: SupabaseClient; Workspace: ComponentType<WorkspaceProps>; signOut: () => Promise<void>; authError: string
 }) {
   const [row, setRow] = useState<CloudRow | null>(null)
@@ -301,7 +302,7 @@ function SharedStore({ client, Workspace, signOut, authError }: {
         {recovery}
       </div>}
       <div inert={!!draft || loading}>
-        <Workspace store={draft?.payload ?? row.payload} setStore={setStore} storageNote="Dados compartilhados via Supabase."
+        <Workspace store={draft?.payload ?? row.payload} setStore={setStore} storageNote="Dados compartilhados via Supabase." financeStorageScope={userId}
           connectionActions={
             <>
               <span className="demo-pill" role="status"><Cloud size={15} aria-hidden="true" /> {saved ? 'Salvo no Supabase' : 'Supabase conectado'}</span>
